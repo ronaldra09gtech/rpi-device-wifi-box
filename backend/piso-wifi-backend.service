@@ -4,9 +4,9 @@ After=network.target
 
 [Service]
 Type=simple
-User=piso
-WorkingDirectory=/home/piso/pldt_wifi_box/rpi-device/backend
-ExecStart=/usr/bin/node /home/piso/pldt_wifi_box/rpi-device/backend/src/server.js
+User=pldt-wifi
+WorkingDirectory=/home/pldt-wifi/rpi-device-wifi-box/backend
+ExecStart=/usr/bin/node /home/pldt-wifi/rpi-device-wifi-box/backend/src/server.js
 Restart=always
 RestartSec=10
 Environment=NODE_ENV=production

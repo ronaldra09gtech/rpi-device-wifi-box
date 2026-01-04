@@ -17,6 +17,9 @@ const db = require('./models/database');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+// Trust nginx reverse proxy for correct IP detection
+app.set('trust proxy', 1);
+
 // Rate limiting - General API (100 requests per minute)
 const generalLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
