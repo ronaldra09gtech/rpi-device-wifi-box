@@ -11,11 +11,39 @@ if (!fs.existsSync(dataDir)) {
 const dbPath = process.env.DB_PATH || path.join(dataDir, 'piso-wifi.db');
 const db = new Database(dbPath);
 
-// Enable WAL mode for better concurrency
+// ============================================
+// SQLite Performance Optimizations for RPi
+// ============================================
+
+// Enable WAL mode for better concurrency and crash recovery
 db.pragma('journal_mode = WAL');
 
-// Enable foreign key constraints (disabled by default in SQLite)
+// Enable foreign key constraints
 db.pragma('foreign_keys = ON');
+
+// Performance optimizations for Raspberry Pi
+// Increase cache size (default is 2000 pages, ~8MB)
+// For RPi with limited RAM, 4000 pages (~16MB) is a good balance
+db.pragma('cache_size = -16000'); // Negative = KB, so 16MB
+
+// Store temp tables in memory (faster on RPi with SD card)
+db.pragma('temp_store = MEMORY');
+
+// Memory-mapped I/O size (256MB max for better read performance)
+db.pragma('mmap_size = 268435456');
+
+// Synchronous mode: NORMAL is safe with WAL and faster than FULL
+db.pragma('synchronous = NORMAL');
+
+// Busy timeout: wait 5 seconds before failing on lock
+db.pragma('busy_timeout = 5000');
+
+// Auto-vacuum: incremental for better space management
+db.pragma('auto_vacuum = INCREMENTAL');
+
+// Page size optimization (4KB is optimal for most SD cards)
+// Note: Can only be set on new databases
+// db.pragma('page_size = 4096');
 
 // Initialize database schema
 function initDatabase() {

@@ -253,7 +253,7 @@ fi
 # ============================================================================
 # STEP 1: Install System Dependencies
 # ============================================================================
-echo -e "${GREEN}[1/11] 📦 Installing system dependencies...${NC}"
+echo -e "${GREEN}[1/12] 📦 Installing system dependencies...${NC}"
 
 # Update package lists
 apt-get update
@@ -305,7 +305,7 @@ echo ""
 # ============================================================================
 # STEP 2: Create Directory Structure
 # ============================================================================
-echo -e "${GREEN}[2/11] 📁 Creating directory structure...${NC}"
+echo -e "${GREEN}[2/12] 📁 Creating directory structure...${NC}"
 
 mkdir -p /opt/pisowifi
 mkdir -p /opt/pisowifi/sounds
@@ -325,7 +325,7 @@ echo ""
 # ============================================================================
 # STEP 3: Install Backend Dependencies
 # ============================================================================
-echo -e "${GREEN}[3/11] 🔧 Installing backend dependencies...${NC}"
+echo -e "${GREEN}[3/12] 🔧 Installing backend dependencies...${NC}"
 
 cd "$SCRIPT_DIR/backend"
 
@@ -379,7 +379,7 @@ echo ""
 # ============================================================================
 # STEP 4: Install Branding Scripts Dependencies
 # ============================================================================
-echo -e "${GREEN}[4/11] 🎨 Installing branding scripts dependencies...${NC}"
+echo -e "${GREEN}[4/12] 🎨 Installing branding scripts dependencies...${NC}"
 
 if [ -d "$SCRIPT_DIR/scripts" ]; then
   cd "$SCRIPT_DIR/scripts"
@@ -396,7 +396,7 @@ echo ""
 # ============================================================================
 # STEP 5: Configure Network Infrastructure
 # ============================================================================
-echo -e "${GREEN}[5/11] 🌐 Configuring network infrastructure...${NC}"
+echo -e "${GREEN}[5/12] 🌐 Configuring network infrastructure...${NC}"
 
 # Enable IP forwarding
 if ! grep -q "net.ipv4.ip_forward=1" /etc/sysctl.conf; then
@@ -434,7 +434,7 @@ echo ""
 # ============================================================================
 # STEP 6: Create wlan0 Setup Service
 # ============================================================================
-echo -e "${GREEN}[6/11] 📶 Creating wlan0 setup service...${NC}"
+echo -e "${GREEN}[6/12] 📶 Creating wlan0 setup service...${NC}"
 
 # Create systemd service to initialize wlan0 before hostapd
 cat > /etc/systemd/system/wlan0-setup.service <<'EOF'
@@ -475,7 +475,7 @@ echo ""
 # ============================================================================
 # STEP 7: Configure hostapd (WiFi Access Point)
 # ============================================================================
-echo -e "${GREEN}[7/11] 📡 Configuring WiFi Access Point...${NC}"
+echo -e "${GREEN}[7/12] 📡 Configuring WiFi Access Point...${NC}"
 
 # Generate SSID based on device ID or MAC
 WIFI_SSID="Piso_WiFi"
@@ -524,7 +524,7 @@ echo ""
 # ============================================================================
 # STEP 8: Configure dnsmasq (DHCP/DNS)
 # ============================================================================
-echo -e "${GREEN}[8/11] 🌐 Configuring DHCP/DNS...${NC}"
+echo -e "${GREEN}[8/12] 🌐 Configuring DHCP/DNS...${NC}"
 
 # Backup original dnsmasq config
 cp /etc/dnsmasq.conf /etc/dnsmasq.conf.backup 2>/dev/null || true
@@ -575,7 +575,7 @@ echo ""
 # ============================================================================
 # STEP 9: Configure iptables (Firewall & NAT)
 # ============================================================================
-echo -e "${GREEN}[9/11] 🔥 Configuring firewall...${NC}"
+echo -e "${GREEN}[9/12] 🔥 Configuring firewall...${NC}"
 
 # Flush existing rules
 iptables -F
@@ -608,7 +608,7 @@ echo ""
 # ============================================================================
 # STEP 10: Configure nginx
 # ============================================================================
-echo -e "${GREEN}[10/11] 🌐 Configuring nginx...${NC}"
+echo -e "${GREEN}[10/12] 🌐 Configuring nginx...${NC}"
 
 cat > /etc/nginx/sites-available/pisowifi <<'EOF'
 # Nginx configuration for Piso WiFi
@@ -802,7 +802,7 @@ echo ""
 # ============================================================================
 # STEP 11: Install Backend and GPIO Services
 # ============================================================================
-echo -e "${GREEN}[11/11] 🚀 Installing backend and GPIO services...${NC}"
+echo -e "${GREEN}[11/12] 🚀 Installing backend and GPIO services...${NC}"
 
 # Install backend service
 cd "$SCRIPT_DIR/backend"
@@ -817,6 +817,55 @@ usermod -a -G gpio $ACTUAL_USER 2>/dev/null || true
 systemctl daemon-reload
 
 log "Services installed"
+echo ""
+
+# ============================================================================
+# STEP 12: Apply Performance & Security Optimizations
+# ============================================================================
+echo -e "${GREEN}[12/12] ⚡ Applying performance & security optimizations...${NC}"
+
+# Apply sysctl optimizations
+if [ -f "$SCRIPT_DIR/infrastructure/sysctl/99-pisowifi-optimize.conf" ]; then
+    cp "$SCRIPT_DIR/infrastructure/sysctl/99-pisowifi-optimize.conf" /etc/sysctl.d/
+    sysctl --system > /dev/null 2>&1
+    log "Sysctl optimizations applied"
+fi
+
+# Install optimized hostapd config if available
+if [ -f "$SCRIPT_DIR/infrastructure/hostapd/hostapd.optimized.conf" ]; then
+    cp "$SCRIPT_DIR/infrastructure/hostapd/hostapd.optimized.conf" /etc/hostapd/hostapd.conf
+    log "Optimized hostapd config installed"
+fi
+
+# Install optimized dnsmasq config if available
+if [ -f "$SCRIPT_DIR/infrastructure/dnsmasq/dnsmasq.optimized.conf" ]; then
+    cp "$SCRIPT_DIR/infrastructure/dnsmasq/dnsmasq.optimized.conf" /etc/dnsmasq.conf
+    log "Optimized dnsmasq config installed"
+fi
+
+# Disable unnecessary services for performance
+SERVICES_TO_DISABLE=("bluetooth" "avahi-daemon" "triggerhappy")
+for service in "${SERVICES_TO_DISABLE[@]}"; do
+    if systemctl is-active --quiet "$service" 2>/dev/null; then
+        systemctl stop "$service" 2>/dev/null || true
+        systemctl disable "$service" 2>/dev/null || true
+    fi
+done
+
+# Install fail2ban for security
+if ! command -v fail2ban-client &> /dev/null; then
+    apt-get install -y fail2ban > /dev/null 2>&1 || true
+fi
+if command -v fail2ban-client &> /dev/null; then
+    systemctl enable fail2ban 2>/dev/null || true
+    systemctl start fail2ban 2>/dev/null || true
+fi
+
+# Make optimization scripts executable
+chmod +x "$SCRIPT_DIR/scripts/"*.sh 2>/dev/null || true
+chmod +x "$SCRIPT_DIR/scripts/"*/*.sh 2>/dev/null || true
+
+log "Optimizations applied"
 echo ""
 
 # ============================================================================
