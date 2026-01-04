@@ -1,0 +1,5 @@
+# Append to /etc/dhcpcd.conf
+# Prevents dhcpcd from managing wlan0 (WiFi hotspot interface)
+
+# Don't manage wlan0 - it's used as a hotspot
+denyinterfaces wlan0

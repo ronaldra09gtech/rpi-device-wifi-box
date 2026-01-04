@@ -1,0 +1,8 @@
+# Django Backend Client Dependencies
+aiohttp>=3.9.0
+websockets>=12.0
+loguru>=0.7.0
+
+# GPIO support (for Raspberry Pi)
+# rpi-lgpio  # Uncomment on Raspberry Pi 5
+# RPi.GPIO   # Uncomment on Raspberry Pi 4 or earlier

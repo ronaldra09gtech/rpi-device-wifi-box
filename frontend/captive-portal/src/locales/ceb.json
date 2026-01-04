@@ -1,0 +1,45 @@
+{
+  "welcome": "Maayong pag-abot sa PisoNet WiFi",
+  "insertCoin": "Ibutang ang sensilyo aron magsugod",
+  "timeRemaining": "Nahibilin nga Oras",
+  "minutes": "minuto",
+  "seconds": "segundo",
+  "addMoreTime": "Dugang Oras",
+  "pause": "I-pause ang Session",
+  "resume": "Ipadayon ang Session",
+  "redeemVoucher": "Gamita ang Voucher",
+  "voucherCode": "Voucher Code",
+  "redeem": "Gamita",
+  "sessionActive": "Aktibo ang Session",
+  "noSession": "Walay Aktibong Session",
+  "price": "Presyo",
+  "perHour": "matag oras",
+  "speedLimit": "Katulin sa Internet",
+  "status": {
+    "connecting": "Nagkonektar...",
+    "active": "Aktibo",
+    "paused": "Naka-pause",
+    "expired": "Nag-expire na ang Session"
+  },
+  "messages": {
+    "coinDetected": "May sensilyo! ₱{{amount}} gidugang",
+    "timeAdded": "{{minutes}} minuto gidugang sa imong session",
+    "sessionExpiring": "Muexpire na ang session nimo sa {{minutes}} minuto",
+    "sessionExpired": "Nag-expire na ang imong session. Ibutang pa og sensilyo.",
+    "voucherRedeemed": "Malampuson nga gigamit ang voucher!",
+    "invalidVoucher": "Dili husto o expired na ang voucher code",
+    "pausedSuccess": "Naka-pause ang session. Pwede nimong ipadayon sulod sa 24 oras.",
+    "resumedSuccess": "Gipadayon ang session. Enjoy sa internet!"
+  },
+  "footer": {
+    "terms": "Mga Termino",
+    "support": "Suporta",
+    "poweredBy": "Gipatakbo sa PisoNet"
+  },
+  "languages": {
+    "en": "English",
+    "tl": "Tagalog",
+    "ceb": "Cebuano",
+    "ilo": "Ilocano"
+  }
+}

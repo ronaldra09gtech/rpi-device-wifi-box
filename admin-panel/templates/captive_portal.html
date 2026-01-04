@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Piso WiFi - Insert Coin</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            max-width: 500px;
+            width: 100%;
+            padding: 40px;
+            text-align: center;
+        }
+
+        .logo {
+            font-size: 80px;
+            margin-bottom: 20px;
+        }
+
+        h1 {
+            color: #333;
+            font-size: 32px;
+            margin-bottom: 10px;
+        }
+
+        .subtitle {
+            color: #666;
+            font-size: 18px;
+            margin-bottom: 30px;
+        }
+
+        .status {
+            background: #f7fafc;
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 30px;
+        }
+
+        .status-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+
+        .status-item:last-child {
+            margin-bottom: 0;
+        }
+
+        .status-label {
+            color: #666;
+            font-size: 14px;
+        }
+
+        .status-value {
+            color: #333;
+            font-weight: 600;
+            font-size: 16px;
+        }
+
+        .insert-coin-btn {
+            width: 100%;
+            padding: 20px;
+            background: linear-gradient(135deg, #48bb78 0%, #38a169 100%);
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-size: 24px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.3s;
+            box-shadow: 0 4px 15px rgba(72, 187, 120, 0.4);
+        }
+
+        .insert-coin-btn:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 6px 20px rgba(72, 187, 120, 0.5);
+        }
+
+        .insert-coin-btn:active {
+            transform: translateY(-1px);
+        }
+
+        .insert-coin-btn:disabled {
+            background: #cbd5e0;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        .message {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 10px;
+            display: none;
+        }
+
+        .message.success {
+            background: #c6f6d5;
+            color: #22543d;
+            border: 1px solid #9ae6b4;
+        }
+
+        .message.error {
+            background: #fed7d7;
+            color: #742a2a;
+            border: 1px solid #fc8181;
+        }
+
+        .message.warning {
+            background: #feebc8;
+            color: #7c2d12;
+            border: 1px solid #fbd38d;
+        }
+
+        .countdown {
+            font-size: 48px;
+            font-weight: 700;
+            color: #667eea;
+            margin: 20px 0;
+        }
+
+        .rates {
+            margin-top: 30px;
+            padding: 20px;
+            background: #edf2f7;
+            border-radius: 12px;
+        }
+
+        .rates h3 {
+            color: #333;
+            font-size: 18px;
+            margin-bottom: 15px;
+        }
+
+        .rate-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 0;
+            border-bottom: 1px solid #cbd5e0;
+        }
+
+        .rate-item:last-child {
+            border-bottom: none;
+        }
+
+        .admin-link {
+            margin-top: 30px;
+            padding-top: 20px;
+            border-top: 1px solid #e2e8f0;
+        }
+
+        .admin-link a {
+            color: #667eea;
+            text-decoration: none;
+            font-size: 14px;
+        }
+
+        .admin-link a:hover {
+            text-decoration: underline;
+        }
+
+        /* Responsive Design */
+        @media (max-width: 768px) {
+            body {
+                padding: 10px;
+            }
+
+            .container {
+                padding: 25px;
+                max-width: 100%;
+            }
+
+            .logo {
+                font-size: 60px;
+                margin-bottom: 15px;
+            }
+
+            h1 {
+                font-size: 26px;
+                margin-bottom: 8px;
+            }
+
+            .subtitle {
+                font-size: 16px;
+                margin-bottom: 20px;
+            }
+
+            .status {
+                padding: 15px;
+                margin-bottom: 20px;
+            }
+
+            .status-label,
+            .status-value {
+                font-size: 13px;
+            }
+
+            .insert-coin-btn {
+                padding: 18px;
+                font-size: 20px;
+            }
+
+            .countdown {
+                font-size: 40px;
+                margin: 15px 0;
+            }
+
+            .rates {
+                margin-top: 20px;
+                padding: 15px;
+            }
+
+            .rates h3 {
+                font-size: 16px;
+                margin-bottom: 12px;
+            }
+
+            .rate-item {
+                padding: 6px 0;
+                font-size: 14px;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .container {
+                padding: 20px;
+                border-radius: 15px;
+            }
+
+            .logo {
+                font-size: 50px;
+                margin-bottom: 12px;
+            }
+
+            h1 {
+                font-size: 22px;
+            }
+
+            .subtitle {
+                font-size: 14px;
+            }
+
+            .status {
+                padding: 12px;
+            }
+
+            .status-item {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 5px;
+                margin-bottom: 12px;
+            }
+
+            .status-label {
+                font-size: 12px;
+            }
+
+            .status-value {
+                font-size: 14px;
+            }
+
+            .insert-coin-btn {
+                padding: 16px;
+                font-size: 18px;
+            }
+
+            .countdown {
+                font-size: 36px;
+            }
+
+            .rates {
+                padding: 12px;
+            }
+
+            .rates h3 {
+                font-size: 15px;
+            }
+
+            .rate-item {
+                font-size: 13px;
+            }
+
+            .admin-link {
+                margin-top: 20px;
+                padding-top: 15px;
+            }
+
+            .admin-link a {
+                font-size: 13px;
+            }
+        }
+
+        /* Landscape phone orientation */
+        @media (max-width: 812px) and (orientation: landscape) {
+            body {
+                padding: 10px 20px;
+            }
+
+            .container {
+                max-width: 600px;
+                padding: 20px;
+            }
+
+            .logo {
+                font-size: 50px;
+                margin-bottom: 10px;
+            }
+
+            h1 {
+                font-size: 24px;
+            }
+
+            .countdown {
+                font-size: 36px;
+                margin: 10px 0;
+            }
+        }
+
+        /* Tablet */
+        @media (min-width: 769px) and (max-width: 1024px) {
+            .container {
+                max-width: 600px;
+                padding: 35px;
+            }
+
+            h1 {
+                font-size: 30px;
+            }
+
+            .insert-coin-btn {
+                font-size: 22px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="logo">💰</div>
+        <h1>Piso WiFi</h1>
+        <p class="subtitle">Welcome! Insert coin to connect</p>
+
+        <div class="status" id="statusSection">
+            <div class="status-item">
+                <span class="status-label">Status</span>
+                <span class="status-value" id="deviceStatus">Ready</span>
+            </div>
+            <div class="status-item">
+                <span class="status-label">Connected Users</span>
+                <span class="status-value" id="activeUsers">-</span>
+            </div>
+        </div>
+
+        <button class="insert-coin-btn" id="insertCoinBtn" onclick="enableCoinSlot()">
+            💰 Insert Coin
+        </button>
+
+        <div id="countdown" class="countdown" style="display: none;"></div>
+
+        <div id="message" class="message"></div>
+
+        <div class="rates">
+            <h3>📋 Rates</h3>
+            <div class="rate-item">
+                <span>₱1</span>
+                <span>10 minutes</span>
+            </div>
+            <div class="rate-item">
+                <span>₱5</span>
+                <span>60 minutes</span>
+            </div>
+            <div class="rate-item">
+                <span>₱10</span>
+                <span>120 minutes</span>
+            </div>
+            <div class="rate-item">
+                <span>₱20</span>
+                <span>240 minutes</span>
+            </div>
+        </div>
+
+        <div class="admin-link">
+            <a href="/admin">Admin Panel →</a>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
+        import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-functions.js';
+
+        // Firebase configuration
+        const firebaseConfig = {
+            apiKey: "AIzaSyBVOq5Y_JvG8VYQDmZX_Kn9xZ8QqYzJXkE",
+            authDomain: "piso-wifi-vendo.firebaseapp.com",
+            databaseURL: "https://piso-wifi-vendo-default-rtdb.firebaseio.com",
+            projectId: "piso-wifi-vendo",
+            storageBucket: "piso-wifi-vendo.firebasestorage.app",
+            messagingSenderId: "123456789",
+            appId: "1:123456789:web:abcdef123456"
+        };
+
+        // Initialize Firebase
+        const app = initializeApp(firebaseConfig);
+        const functions = getFunctions(app);
+
+        // Get device ID (from URL or default)
+        const urlParams = new URLSearchParams(window.location.search);
+        const deviceId = urlParams.get('device') || getDeviceIdFromHost();
+
+        function getDeviceIdFromHost() {
+            // Try to get device ID from hostname or use default
+            // You can implement logic to auto-detect device ID
+            return 'device_001'; // Default device ID
+        }
+
+        // Enable coin slot
+        window.enableCoinSlot = async function() {
+            const btn = document.getElementById('insertCoinBtn');
+            const message = document.getElementById('message');
+            const countdownEl = document.getElementById('countdown');
+
+            // Disable button
+            btn.disabled = true;
+            btn.textContent = 'Enabling...';
+
+            try {
+                // Call Cloud Function
+                const enableCoinSlot = httpsCallable(functions, 'enableCoinSlot');
+                const result = await enableCoinSlot({ deviceId });
+
+                if (result.data.success) {
+                    // Show success message
+                    showMessage(result.data.message, 'success');
+
+                    // Start countdown
+                    startCountdown(30);
+
+                    // Change button text
+                    btn.textContent = 'Insert coin now!';
+                } else {
+                    throw new Error(result.data.message || 'Failed to enable coin slot');
+                }
+            } catch (error) {
+                console.error('Error:', error);
+
+                let errorMessage = 'Failed to enable coin slot. ';
+
+                if (error.code === 'functions/failed-precondition') {
+                    errorMessage += 'Device is offline. Please contact support.';
+                } else if (error.code === 'functions/not-found') {
+                    errorMessage += 'Device not found.';
+                } else {
+                    errorMessage += error.message || 'Please try again.';
+                }
+
+                showMessage(errorMessage, 'error');
+
+                // Re-enable button
+                btn.disabled = false;
+                btn.textContent = '💰 Insert Coin';
+            }
+        };
+
+        function startCountdown(seconds) {
+            const countdownEl = document.getElementById('countdown');
+            const btn = document.getElementById('insertCoinBtn');
+            let remaining = seconds;
+
+            countdownEl.style.display = 'block';
+            countdownEl.textContent = remaining + 's';
+
+            const interval = setInterval(() => {
+                remaining--;
+                countdownEl.textContent = remaining + 's';
+
+                if (remaining <= 0) {
+                    clearInterval(interval);
+                    countdownEl.style.display = 'none';
+                    btn.disabled = false;
+                    btn.textContent = '💰 Insert Coin';
+                    showMessage('Time expired. Please try again.', 'warning');
+                }
+            }, 1000);
+
+            // Listen for session creation (optional - would require WebSocket or polling)
+            // For now, user can retry after countdown
+        }
+
+        function showMessage(text, type) {
+            const message = document.getElementById('message');
+            message.textContent = text;
+            message.className = `message ${type}`;
+            message.style.display = 'block';
+
+            // Hide after 5 seconds
+            setTimeout(() => {
+                message.style.display = 'none';
+            }, 5000);
+        }
+
+        // Load device status (optional)
+        async function loadStatus() {
+            try {
+                // You can add a Cloud Function to get device status
+                // For now, show static info
+                document.getElementById('deviceStatus').textContent = 'Online';
+                document.getElementById('activeUsers').textContent = '0';
+            } catch (error) {
+                console.error('Error loading status:', error);
+            }
+        }
+
+        // Initialize
+        loadStatus();
+    </script>
+</body>
+</html>

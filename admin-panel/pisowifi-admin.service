@@ -1,0 +1,14 @@
+[Unit]
+Description=Piso WiFi Local Admin Panel
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/pisowifi/admin-panel
+ExecStart=/usr/bin/python3 /opt/pisowifi/admin-panel/app.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

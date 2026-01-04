@@ -1,0 +1,56 @@
+version: '3.8'
+
+# PisoNet v2.2 - Dockerized Architecture
+# 2 Services: Python Hardware, Nginx Frontend
+# Backend: Node.js Express API (runs directly on host, not dockerized)
+
+services:
+  # Python Hardware Daemon (GPIO, Firewall, Heartbeat)
+  hardware:
+    build:
+      context: ./hardware
+      dockerfile: Dockerfile
+    container_name: pisonet-hardware
+    restart: unless-stopped
+    privileged: true
+    cap_add:
+      - NET_ADMIN
+    environment:
+      - BACKEND_URL=http://localhost:3000
+      - FIREBASE_CREDENTIALS=/secrets/firebase-credentials.json
+    volumes:
+      - ./hardware:/app
+      - /opt/pisonet/secrets:/secrets:ro
+      - /sys:/sys
+    networks:
+      - pisonet-network
+      - host
+    command: python main.py
+
+  # Nginx + React Frontend (Captive Portal + Admin Dashboard)
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: pisonet-frontend
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./frontend/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./frontend/captive-portal/dist:/var/www/pisowifi/captive-portal
+      - ./frontend/admin-dashboard/dist:/var/www/pisowifi/admin-dashboard
+    networks:
+      - pisonet-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+networks:
+  pisonet-network:
+    driver: bridge
+  host:
+    external: true

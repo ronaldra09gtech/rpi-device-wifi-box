@@ -1,0 +1,36 @@
+# Development Dockerfile for PisoWiFi Backend
+# For testing on non-RPi environments (Windows/Mac/Linux)
+
+FROM node:18-alpine
+
+# Install build dependencies for better-sqlite3
+RUN apk add --no-cache python3 make g++ sqlite
+
+WORKDIR /app
+
+# Copy package files
+COPY package*.json ./
+
+# Install dependencies
+RUN npm install --legacy-peer-deps
+
+# Copy source code
+COPY . .
+
+# Create data directory for SQLite
+RUN mkdir -p /app/data
+
+# Expose port
+EXPOSE 3000
+
+# Set environment
+ENV NODE_ENV=development
+ENV MOCK_GPIO=true
+ENV MOCK_IPTABLES=true
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+  CMD wget --no-verbose --tries=1 --spider http://localhost:3000/api/v1/health || exit 1
+
+# Start in development mode
+CMD ["npm", "run", "dev"]

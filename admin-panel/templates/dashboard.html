@@ -1,0 +1,1024 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Piso WiFi Admin Dashboard</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: #f7fafc;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+        }
+
+        .header h1 {
+            font-size: 24px;
+        }
+
+        .header-right {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .user-info {
+            font-size: 14px;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+
+        .btn-logout {
+            background: rgba(255, 255, 255, 0.2);
+            color: white;
+        }
+
+        .btn-logout:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 30px;
+        }
+
+        .tabs {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            border-bottom: 2px solid #e2e8f0;
+        }
+
+        .tab {
+            padding: 12px 24px;
+            background: none;
+            border: none;
+            cursor: pointer;
+            font-size: 16px;
+            color: #666;
+            border-bottom: 3px solid transparent;
+            transition: all 0.2s;
+        }
+
+        .tab.active {
+            color: #667eea;
+            border-bottom-color: #667eea;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        .card {
+            background: white;
+            border-radius: 12px;
+            padding: 25px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+            margin-bottom: 20px;
+        }
+
+        .card h2 {
+            margin-bottom: 20px;
+            color: #333;
+        }
+
+        .logs-container {
+            background: #1a202c;
+            color: #e2e8f0;
+            padding: 20px;
+            border-radius: 8px;
+            font-family: 'Courier New', monospace;
+            font-size: 13px;
+            max-height: 500px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            color: #333;
+            font-weight: 500;
+        }
+
+        .form-group input,
+        .form-group select {
+            width: 100%;
+            padding: 10px 15px;
+            border: 2px solid #e2e8f0;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+
+        .form-group input:focus,
+        .form-group select:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-danger {
+            background: #f56565;
+            color: white;
+        }
+
+        .btn-danger:hover {
+            background: #e53e3e;
+        }
+
+        .btn-success {
+            background: #48bb78;
+            color: white;
+        }
+
+        .btn-success:hover {
+            background: #38a169;
+        }
+
+        .alert {
+            padding: 12px 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            display: none;
+        }
+
+        .alert-success {
+            background: #c6f6d5;
+            color: #22543d;
+            border: 1px solid #9ae6b4;
+        }
+
+        .alert-error {
+            background: #fed7d7;
+            color: #742a2a;
+            border: 1px solid #fc8181;
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .status-active {
+            background: #c6f6d5;
+            color: #22543d;
+        }
+
+        .status-inactive {
+            background: #fed7d7;
+            color: #742a2a;
+        }
+
+        .system-info {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .info-card {
+            background: #f7fafc;
+            padding: 15px;
+            border-radius: 8px;
+            border-left: 4px solid #667eea;
+        }
+
+        .info-card h4 {
+            color: #666;
+            font-size: 12px;
+            margin-bottom: 5px;
+        }
+
+        .info-card p {
+            font-size: 20px;
+            font-weight: 600;
+            color: #333;
+        }
+
+        .grid-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+
+        @media (max-width: 768px) {
+            .grid-2 {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* Enhanced Responsive Design */
+
+        /* Mobile Phones */
+        @media (max-width: 768px) {
+            .header {
+                padding: 15px 20px;
+                flex-direction: column;
+                gap: 15px;
+                text-align: center;
+            }
+
+            .header h1 {
+                font-size: 20px;
+            }
+
+            .header-right {
+                width: 100%;
+                flex-direction: column;
+                gap: 10px;
+            }
+
+            .user-info {
+                font-size: 13px;
+            }
+
+            .container {
+                padding: 20px 15px;
+            }
+
+            .tabs {
+                overflow-x: auto;
+                flex-wrap: nowrap;
+                gap: 5px;
+                margin-bottom: 15px;
+                -webkit-overflow-scrolling: touch;
+                scrollbar-width: thin;
+            }
+
+            .tabs::-webkit-scrollbar {
+                height: 4px;
+            }
+
+            .tabs::-webkit-scrollbar-thumb {
+                background: #cbd5e0;
+                border-radius: 2px;
+            }
+
+            .tab {
+                padding: 10px 16px;
+                font-size: 14px;
+                white-space: nowrap;
+                flex-shrink: 0;
+            }
+
+            .card {
+                padding: 20px 15px;
+                margin-bottom: 15px;
+                border-radius: 10px;
+            }
+
+            .card h2 {
+                font-size: 18px;
+                margin-bottom: 15px;
+            }
+
+            .system-info {
+                grid-template-columns: 1fr;
+                gap: 10px;
+                margin-bottom: 15px;
+            }
+
+            .info-card {
+                padding: 12px;
+            }
+
+            .info-card h4 {
+                font-size: 11px;
+            }
+
+            .info-card p {
+                font-size: 18px;
+            }
+
+            .logs-container {
+                padding: 15px;
+                font-size: 12px;
+                max-height: 400px;
+            }
+
+            .form-group {
+                margin-bottom: 15px;
+            }
+
+            .form-group label {
+                font-size: 14px;
+                margin-bottom: 6px;
+            }
+
+            .form-group input,
+            .form-group select {
+                padding: 9px 12px;
+                font-size: 14px;
+            }
+
+            .btn {
+                padding: 10px 16px;
+                font-size: 14px;
+            }
+
+            .btn-logout {
+                width: 100%;
+            }
+
+            .status-badge {
+                font-size: 11px;
+                padding: 3px 10px;
+            }
+        }
+
+        /* Small Mobile Phones */
+        @media (max-width: 480px) {
+            .header {
+                padding: 12px 15px;
+            }
+
+            .header h1 {
+                font-size: 18px;
+            }
+
+            .user-info {
+                font-size: 12px;
+            }
+
+            .user-info div:last-child {
+                font-size: 11px;
+            }
+
+            .container {
+                padding: 15px 10px;
+            }
+
+            .tabs {
+                gap: 3px;
+                margin-bottom: 12px;
+            }
+
+            .tab {
+                padding: 8px 12px;
+                font-size: 13px;
+            }
+
+            .card {
+                padding: 15px 12px;
+                border-radius: 8px;
+            }
+
+            .card h2 {
+                font-size: 16px;
+                margin-bottom: 12px;
+            }
+
+            .info-card {
+                padding: 10px;
+            }
+
+            .info-card h4 {
+                font-size: 10px;
+                margin-bottom: 4px;
+            }
+
+            .info-card p {
+                font-size: 16px;
+            }
+
+            .logs-container {
+                padding: 12px;
+                font-size: 11px;
+                max-height: 350px;
+            }
+
+            .form-group {
+                margin-bottom: 12px;
+            }
+
+            .form-group label {
+                font-size: 13px;
+                margin-bottom: 5px;
+            }
+
+            .form-group input,
+            .form-group select {
+                padding: 8px 10px;
+                font-size: 13px;
+            }
+
+            .btn {
+                padding: 9px 14px;
+                font-size: 13px;
+            }
+
+            .alert {
+                padding: 10px 12px;
+                font-size: 13px;
+                margin-bottom: 15px;
+            }
+
+            .status-badge {
+                font-size: 10px;
+                padding: 3px 8px;
+            }
+
+            /* Stack grid-2 items on very small screens */
+            .grid-2 {
+                grid-template-columns: 1fr;
+                gap: 10px;
+            }
+        }
+
+        /* Landscape Phone Orientation */
+        @media (max-width: 812px) and (orientation: landscape) {
+            .header {
+                padding: 10px 20px;
+                flex-direction: row;
+            }
+
+            .header h1 {
+                font-size: 18px;
+            }
+
+            .header-right {
+                flex-direction: row;
+                width: auto;
+            }
+
+            .btn-logout {
+                width: auto;
+            }
+
+            .container {
+                padding: 15px 20px;
+            }
+
+            .tabs {
+                gap: 5px;
+            }
+
+            .tab {
+                padding: 8px 14px;
+                font-size: 13px;
+            }
+
+            .card {
+                padding: 15px 20px;
+            }
+
+            .logs-container {
+                max-height: 300px;
+            }
+
+            .system-info {
+                grid-template-columns: repeat(3, 1fr);
+            }
+        }
+
+        /* Tablet Portrait */
+        @media (min-width: 769px) and (max-width: 1024px) {
+            .header {
+                padding: 18px 25px;
+            }
+
+            .header h1 {
+                font-size: 22px;
+            }
+
+            .container {
+                padding: 25px 20px;
+                max-width: 100%;
+            }
+
+            .tabs {
+                gap: 8px;
+            }
+
+            .tab {
+                padding: 11px 20px;
+                font-size: 15px;
+            }
+
+            .card {
+                padding: 22px 20px;
+            }
+
+            .system-info {
+                grid-template-columns: repeat(3, 1fr);
+                gap: 12px;
+            }
+
+            .grid-2 {
+                grid-template-columns: 1fr 1fr;
+                gap: 12px;
+            }
+        }
+
+        /* Tablet Landscape */
+        @media (min-width: 1025px) and (max-width: 1366px) {
+            .container {
+                max-width: 1100px;
+                padding: 28px 25px;
+            }
+
+            .system-info {
+                grid-template-columns: repeat(3, 1fr);
+            }
+        }
+
+        /* Large Screens */
+        @media (min-width: 1440px) {
+            .container {
+                max-width: 1400px;
+            }
+
+            .header h1 {
+                font-size: 26px;
+            }
+
+            .card {
+                padding: 30px;
+            }
+
+            .tab {
+                font-size: 17px;
+            }
+        }
+
+        /* Touch-friendly improvements for all mobile devices */
+        @media (hover: none) and (pointer: coarse) {
+            .btn {
+                min-height: 44px; /* iOS recommended minimum touch target */
+                padding: 12px 20px;
+            }
+
+            .tab {
+                min-height: 44px;
+                padding: 12px 20px;
+            }
+
+            .form-group input,
+            .form-group select {
+                min-height: 44px;
+                font-size: 16px; /* Prevents zoom on iOS */
+            }
+
+            /* Improve scrollbar visibility on touch devices */
+            .logs-container::-webkit-scrollbar {
+                width: 8px;
+            }
+
+            .logs-container::-webkit-scrollbar-track {
+                background: #2d3748;
+            }
+
+            .logs-container::-webkit-scrollbar-thumb {
+                background: #4a5568;
+                border-radius: 4px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>📡 Piso WiFi Admin</h1>
+        <div class="header-right">
+            <div class="user-info">
+                <div>{{ user.email }}</div>
+                <div style="font-size: 12px; opacity: 0.8;">{{ user.role }}</div>
+            </div>
+            <button class="btn btn-logout" onclick="logout()">Logout</button>
+        </div>
+    </div>
+
+    <div class="container">
+        <div id="alert" class="alert"></div>
+
+        <div class="tabs">
+            <button class="tab active" onclick="switchTab('status')">📊 Status</button>
+            <button class="tab" onclick="switchTab('logs')">📝 Logs</button>
+            <button class="tab" onclick="switchTab('config')">⚙️ Configuration</button>
+            <button class="tab" onclick="switchTab('wifi')">📡 WiFi Settings</button>
+            <button class="tab" onclick="switchTab('system')">🔧 System</button>
+        </div>
+
+        <!-- Status Tab -->
+        <div id="status-tab" class="tab-content active">
+            <div class="card">
+                <h2>System Status</h2>
+                <div class="system-info" id="systemInfo">
+                    <div class="info-card">
+                        <h4>Uptime</h4>
+                        <p id="uptime">-</p>
+                    </div>
+                    <div class="info-card">
+                        <h4>Memory Usage</h4>
+                        <p id="memory">-</p>
+                    </div>
+                    <div class="info-card">
+                        <h4>CPU Temperature</h4>
+                        <p id="cpuTemp">-</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Services</h2>
+                <div id="services">
+                    <p>Loading...</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Logs Tab -->
+        <div id="logs-tab" class="tab-content">
+            <div class="card">
+                <h2>System Logs</h2>
+                <div style="margin-bottom: 15px; display: flex; gap: 10px;">
+                    <button class="btn btn-primary" onclick="refreshLogs()">🔄 Refresh</button>
+                    <button class="btn btn-success" onclick="downloadLogs()">⬇️ Download</button>
+                    <select id="logLines" onchange="refreshLogs()">
+                        <option value="50">Last 50 lines</option>
+                        <option value="100" selected>Last 100 lines</option>
+                        <option value="200">Last 200 lines</option>
+                        <option value="500">Last 500 lines</option>
+                    </select>
+                </div>
+                <div class="logs-container" id="logsContent">Loading logs...</div>
+            </div>
+        </div>
+
+        <!-- Configuration Tab -->
+        <div id="config-tab" class="tab-content">
+            <div class="card">
+                <h2>Coin Slot Configuration</h2>
+                <form id="configForm" onsubmit="saveConfig(event)">
+                    <div class="grid-2">
+                        <div class="form-group">
+                            <label for="coinPin">Coin Pulse Pin (GPIO)</label>
+                            <input type="number" id="coinPin" min="2" max="27" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="coinEnablePin">Coin Enable Pin (GPIO)</label>
+                            <input type="number" id="coinEnablePin" min="2" max="27" required>
+                        </div>
+                    </div>
+
+                    <div class="grid-2">
+                        <div class="form-group">
+                            <label for="pulseDuration">Pulse Duration (ms)</label>
+                            <input type="number" id="pulseDuration" min="50" max="500" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="coinTimeout">Coin Accept Timeout (seconds)</label>
+                            <input type="number" id="coinTimeout" min="10" max="120" required>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary">💾 Save Configuration</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- WiFi Settings Tab -->
+        <div id="wifi-tab" class="tab-content">
+            <div class="card">
+                <h2>WiFi Hotspot Settings</h2>
+                <form id="wifiForm" onsubmit="saveWiFi(event)">
+                    <div class="form-group">
+                        <label for="ssid">SSID (Network Name)</label>
+                        <input type="text" id="ssid" required maxlength="32">
+                    </div>
+
+                    <div class="grid-2">
+                        <div class="form-group">
+                            <label for="password">Password</label>
+                            <input type="password" id="password" minlength="8" maxlength="63">
+                            <small style="color: #666;">Leave empty to keep current password</small>
+                        </div>
+                        <div class="form-group">
+                            <label for="channel">Channel</label>
+                            <select id="channel">
+                                <option value="1">1</option>
+                                <option value="6">6</option>
+                                <option value="11">11</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label>
+                            <input type="checkbox" id="hidden">
+                            Hide SSID (Hidden Network)
+                        </label>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary">💾 Save WiFi Settings</button>
+                    <p style="margin-top: 10px; color: #666; font-size: 14px;">
+                        ⚠️ Changing WiFi settings will require restarting the hotspot service.
+                    </p>
+                </form>
+            </div>
+        </div>
+
+        <!-- System Tab -->
+        <div id="system-tab" class="tab-content">
+            <div class="card">
+                <h2>Service Control</h2>
+                <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                    <button class="btn btn-primary" onclick="restartService('pisowifi')">🔄 Restart PisoWiFi</button>
+                    <button class="btn btn-primary" onclick="restartService('hostapd')">🔄 Restart Hotspot</button>
+                    <button class="btn btn-primary" onclick="restartService('dnsmasq')">🔄 Restart DHCP</button>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>System Control</h2>
+                <button class="btn btn-danger" onclick="restartSystem()">🔄 Restart Raspberry Pi</button>
+                <p style="margin-top: 10px; color: #666; font-size: 14px;">
+                    ⚠️ This will restart the entire system. All services will be unavailable for ~1 minute.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Switch tabs
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab').forEach(tab => tab.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+
+            event.target.classList.add('active');
+            document.getElementById(tabName + '-tab').classList.add('active');
+
+            if (tabName === 'status') loadStatus();
+            if (tabName === 'logs') refreshLogs();
+            if (tabName === 'config') loadConfig();
+            if (tabName === 'wifi') loadWiFi();
+        }
+
+        // Load system status
+        async function loadStatus() {
+            try {
+                const response = await fetch('/admin/api/system/status');
+                const data = await response.json();
+
+                if (data.success) {
+                    const status = data.status;
+
+                    // Update uptime
+                    const hours = Math.floor(status.uptime / 3600);
+                    const minutes = Math.floor((status.uptime % 3600) / 60);
+                    document.getElementById('uptime').textContent = `${hours}h ${minutes}m`;
+
+                    // Update memory
+                    document.getElementById('memory').textContent = `${status.memory.percent.toFixed(1)}%`;
+
+                    // Update CPU temp
+                    if (status.cpu_temp) {
+                        document.getElementById('cpuTemp').textContent = `${status.cpu_temp.toFixed(1)}°C`;
+                    }
+
+                    // Update services
+                    let servicesHTML = '';
+                    for (const [service, state] of Object.entries(status.services)) {
+                        const isActive = state === 'active';
+                        servicesHTML += `
+                            <div style="display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #e2e8f0;">
+                                <span style="font-weight: 500;">${service}</span>
+                                <span class="status-badge ${isActive ? 'status-active' : 'status-inactive'}">
+                                    ${isActive ? '● Active' : '● Inactive'}
+                                </span>
+                            </div>
+                        `;
+                    }
+                    document.getElementById('services').innerHTML = servicesHTML;
+                }
+            } catch (error) {
+                console.error('Error loading status:', error);
+            }
+        }
+
+        // Refresh logs
+        async function refreshLogs() {
+            const lines = document.getElementById('logLines').value;
+            const logsContent = document.getElementById('logsContent');
+            logsContent.textContent = 'Loading logs...';
+
+            try {
+                const response = await fetch(`/api/logs?lines=${lines}`);
+                const data = await response.json();
+
+                if (data.success) {
+                    logsContent.textContent = data.logs;
+                    logsContent.scrollTop = logsContent.scrollHeight;
+                } else {
+                    logsContent.textContent = 'Error loading logs: ' + data.message;
+                }
+            } catch (error) {
+                logsContent.textContent = 'Error loading logs: ' + error.message;
+            }
+        }
+
+        // Download logs
+        function downloadLogs() {
+            window.location.href = '/admin/api/logs/download';
+        }
+
+        // Load configuration
+        async function loadConfig() {
+            try {
+                const response = await fetch('/admin/api/config');
+                const data = await response.json();
+
+                if (data.success) {
+                    document.getElementById('coinPin').value = data.config.coin_pin || 21;
+                    document.getElementById('coinEnablePin').value = data.config.coin_enable_pin || 2;
+                    document.getElementById('pulseDuration').value = data.config.pulse_duration_ms || 100;
+                    document.getElementById('coinTimeout').value = data.config.coin_accept_timeout || 30;
+                }
+            } catch (error) {
+                console.error('Error loading config:', error);
+            }
+        }
+
+        // Save configuration
+        async function saveConfig(e) {
+            e.preventDefault();
+
+            const config = {
+                coin_pin: parseInt(document.getElementById('coinPin').value),
+                coin_enable_pin: parseInt(document.getElementById('coinEnablePin').value),
+                pulse_duration_ms: parseInt(document.getElementById('pulseDuration').value),
+                coin_accept_timeout: parseInt(document.getElementById('coinTimeout').value)
+            };
+
+            try {
+                const response = await fetch('/admin/api/config', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(config)
+                });
+
+                const data = await response.json();
+                showAlert(data.message, data.success ? 'success' : 'error');
+            } catch (error) {
+                showAlert('Error saving configuration', 'error');
+            }
+        }
+
+        // Load WiFi settings
+        async function loadWiFi() {
+            try {
+                const response = await fetch('/admin/api/wifi');
+                const data = await response.json();
+
+                if (data.success) {
+                    document.getElementById('ssid').value = data.settings.ssid || '';
+                    document.getElementById('channel').value = data.settings.channel || '6';
+                    document.getElementById('hidden').checked = data.settings.hidden || false;
+                }
+            } catch (error) {
+                console.error('Error loading WiFi settings:', error);
+            }
+        }
+
+        // Save WiFi settings
+        async function saveWiFi(e) {
+            e.preventDefault();
+
+            const settings = {
+                ssid: document.getElementById('ssid').value,
+                password: document.getElementById('password').value || undefined,
+                channel: document.getElementById('channel').value,
+                hidden: document.getElementById('hidden').checked
+            };
+
+            try {
+                const response = await fetch('/admin/api/wifi', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(settings)
+                });
+
+                const data = await response.json();
+                showAlert(data.message, data.success ? 'success' : 'error');
+
+                if (data.requiresRestart) {
+                    if (confirm('WiFi settings saved. Restart hostapd service now?')) {
+                        restartService('hostapd');
+                    }
+                }
+            } catch (error) {
+                showAlert('Error saving WiFi settings', 'error');
+            }
+        }
+
+        // Restart service
+        async function restartService(service) {
+            if (!confirm(`Restart ${service} service?`)) return;
+
+            try {
+                const response = await fetch('/admin/api/service/restart', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ service })
+                });
+
+                const data = await response.json();
+                showAlert(data.message, data.success ? 'success' : 'error');
+
+                if (data.success) {
+                    setTimeout(loadStatus, 2000);
+                }
+            } catch (error) {
+                showAlert('Error restarting service', 'error');
+            }
+        }
+
+        // Restart system
+        async function restartSystem() {
+            if (!confirm('⚠️ Restart the entire Raspberry Pi system?\n\nAll services will be unavailable for ~1 minute.')) {
+                return;
+            }
+
+            try {
+                const response = await fetch('/admin/api/system/restart', {
+                    method: 'POST'
+                });
+
+                const data = await response.json();
+                showAlert(data.message, 'success');
+
+                setTimeout(() => {
+                    showAlert('System is restarting... Please wait 1-2 minutes before reconnecting.', 'success');
+                }, 1000);
+            } catch (error) {
+                showAlert('Error restarting system', 'error');
+            }
+        }
+
+        // Logout
+        function logout() {
+            if (confirm('Logout from admin panel?')) {
+                window.location.href = '/logout';
+            }
+        }
+
+        // Show alert
+        function showAlert(message, type) {
+            const alert = document.getElementById('alert');
+            alert.textContent = message;
+            alert.className = `alert alert-${type}`;
+            alert.style.display = 'block';
+
+            setTimeout(() => {
+                alert.style.display = 'none';
+            }, 5000);
+        }
+
+        // Initialize
+        loadStatus();
+        setInterval(loadStatus, 30000); // Refresh every 30 seconds
+    </script>
+</body>
+</html>

@@ -1,0 +1,34 @@
+{
+  "device_id": "device_001",
+  "device_name": "Coffee Shop - Branch 1",
+  "hardware_mode": "gpio",
+  "coin_pin": 21,
+  "coin_enable_pin": 2,
+  "pulse_duration_ms": 100,
+  "coin_accept_timeout": 30,
+  "coin_detection": {
+    "method": "pulse_count",
+    "pulse_interval_ms": 50,
+    "pulse_timeout_ms": 500,
+    "denominations": {
+      "1": 1,
+      "5": 5,
+      "10": 10,
+      "20": 20
+    }
+  },
+  "firebase_credentials": "/opt/pisowifi/firebase-key.json",
+  "firebase_database_url": "https://piso-wifi-vendo-default-rtdb.firebaseio.com",
+  "firebase_functions_url": "https://us-central1-piso-wifi-vendo.cloudfunctions.net",
+  "network": {
+    "interface": "wlan0",
+    "wan_interface": "eth0",
+    "gateway_ip": "10.0.0.1",
+    "dhcp_start": "10.0.0.2",
+    "dhcp_end": "10.0.0.100"
+  },
+  "logging": {
+    "level": "INFO",
+    "file": "/var/log/pisowifi/client.log"
+  }
+}

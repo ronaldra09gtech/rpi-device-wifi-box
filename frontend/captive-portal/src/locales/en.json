@@ -1,0 +1,45 @@
+{
+  "welcome": "Welcome to PisoNet WiFi",
+  "insertCoin": "Insert coin to start",
+  "timeRemaining": "Time Remaining",
+  "minutes": "minutes",
+  "seconds": "seconds",
+  "addMoreTime": "Add More Time",
+  "pause": "Pause Session",
+  "resume": "Resume Session",
+  "redeemVoucher": "Redeem Voucher",
+  "voucherCode": "Voucher Code",
+  "redeem": "Redeem",
+  "sessionActive": "Session Active",
+  "noSession": "No Active Session",
+  "price": "Price",
+  "perHour": "per hour",
+  "speedLimit": "Speed Limit",
+  "status": {
+    "connecting": "Connecting...",
+    "active": "Active",
+    "paused": "Paused",
+    "expired": "Session Expired"
+  },
+  "messages": {
+    "coinDetected": "Coin detected! ₱{{amount}} added",
+    "timeAdded": "{{minutes}} minutes added to your session",
+    "sessionExpiring": "Your session will expire in {{minutes}} minutes",
+    "sessionExpired": "Your session has expired. Insert more coins to continue.",
+    "voucherRedeemed": "Voucher redeemed successfully!",
+    "invalidVoucher": "Invalid or expired voucher code",
+    "pausedSuccess": "Session paused. You can resume within 24 hours.",
+    "resumedSuccess": "Session resumed. Enjoy your internet!"
+  },
+  "footer": {
+    "terms": "Terms of Service",
+    "support": "Support",
+    "poweredBy": "Powered by PisoNet"
+  },
+  "languages": {
+    "en": "English",
+    "tl": "Tagalog",
+    "ceb": "Cebuano",
+    "ilo": "Ilocano"
+  }
+}

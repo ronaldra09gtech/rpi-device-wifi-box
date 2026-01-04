@@ -1,0 +1,45 @@
+{
+  "welcome": "Naragsak nga isasangbay iti PisoNet WiFi",
+  "insertCoin": "Ikabil ti kuarta tapno mangrugi",
+  "timeRemaining": "Nabati nga Oras",
+  "minutes": "minuto",
+  "seconds": "segundo",
+  "addMoreTime": "Agnayon ti Oras",
+  "pause": "I-pause ti Session",
+  "resume": "Ituloy ti Session",
+  "redeemVoucher": "Usaren ti Voucher",
+  "voucherCode": "Voucher Code",
+  "redeem": "Usaren",
+  "sessionActive": "Aktibo ti Session",
+  "noSession": "Awan ti Aktibo nga Session",
+  "price": "Presyo",
+  "perHour": "kada oras",
+  "speedLimit": "Kapartak ti Internet",
+  "status": {
+    "connecting": "Agkonektar...",
+    "active": "Aktibo",
+    "paused": "Naka-pause",
+    "expired": "Nag-expire ti Session"
+  },
+  "messages": {
+    "coinDetected": "Adda kuarta! ₱{{amount}} nainayon",
+    "timeAdded": "{{minutes}} minuto nainayon iti session mo",
+    "sessionExpiring": "Ag-expire ti session mo iti {{minutes}} minuto",
+    "sessionExpired": "Nag-expire ti session mo. Mangikabil pay ti kuarta.",
+    "voucherRedeemed": "Balligi nga inusar ti voucher!",
+    "invalidVoucher": "Saan nga umiso wenno nag-expire ti voucher code",
+    "pausedSuccess": "Naka-pause ti session. Mabalin mo nga ituloy iti uneg ti 24 oras.",
+    "resumedSuccess": "Intuloy ti session. Enjoy iti internet!"
+  },
+  "footer": {
+    "terms": "Dagiti Termino",
+    "support": "Suporta",
+    "poweredBy": "Pinaandar babaen ti PisoNet"
+  },
+  "languages": {
+    "en": "English",
+    "tl": "Tagalog",
+    "ceb": "Cebuano",
+    "ilo": "Ilocano"
+  }
+}

@@ -1,0 +1,27 @@
+[Unit]
+Description=Piso WiFi Startup Service - Initialize all services on boot
+Documentation=https://github.com/yourusername/pldt_wifi_box
+After=network-pre.target
+Before=network.target network-online.target
+Before=hostapd.service dnsmasq.service pisowifi-backend.service
+Wants=network-pre.target
+DefaultDependencies=no
+
+[Service]
+Type=oneshot
+ExecStart=/home/piso/pldt_wifi_box/rpi-device/scripts/startup-services.sh
+RemainAfterExit=yes
+StandardOutput=journal
+StandardError=journal
+TimeoutStartSec=60
+Restart=no
+
+# Run as root (required for network configuration)
+User=root
+Group=root
+
+# Nice level (lower = higher priority)
+Nice=-10
+
+[Install]
+WantedBy=multi-user.target
