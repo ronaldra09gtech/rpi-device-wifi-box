@@ -1,0 +1,209 @@
+from rest_framework import serializers
+from django.contrib.auth.models import User
+from django.db.models import Sum, Count
+from django.utils import timezone
+from datetime import timedelta
+
+from .models import (
+    DeviceConfig, RatePlan, Voucher, WiFiSession,
+    Transaction, UsageStats, ConnectedClient
+)
+
+
+class DeviceConfigSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = DeviceConfig
+        fields = '__all__'
+        read_only_fields = ['created_at', 'updated_at']
+
+
+class RatePlanSerializer(serializers.ModelSerializer):
+    display_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = RatePlan
+        fields = '__all__'
+        read_only_fields = ['created_at', 'updated_at']
+
+    def get_display_name(self, obj):
+        return str(obj)
+
+
+class VoucherSerializer(serializers.ModelSerializer):
+    rate_plan_name = serializers.CharField(source='rate_plan.name', read_only=True)
+
+    class Meta:
+        model = Voucher
+        fields = '__all__'
+        read_only_fields = ['created_at', 'used_at', 'used_by_mac']
+
+
+class VoucherCreateSerializer(serializers.Serializer):
+    """Serializer for batch voucher creation"""
+    rate_plan_id = serializers.IntegerField()
+    quantity = serializers.IntegerField(min_value=1, max_value=100, default=1)
+    code_length = serializers.IntegerField(min_value=6, max_value=16, default=8)
+    expires_in_days = serializers.IntegerField(min_value=0, required=False)
+
+    def validate_rate_plan_id(self, value):
+        if not RatePlan.objects.filter(id=value, is_active=True).exists():
+            raise serializers.ValidationError("Invalid or inactive rate plan")
+        return value
+
+
+class VoucherRedeemSerializer(serializers.Serializer):
+    """Serializer for voucher redemption"""
+    code = serializers.CharField(max_length=20)
+    mac_address = serializers.CharField(max_length=17)
+
+
+class WiFiSessionSerializer(serializers.ModelSerializer):
+    rate_plan_name = serializers.CharField(source='rate_plan.name', read_only=True)
+    username = serializers.CharField(source='user.username', read_only=True)
+    time_remaining_display = serializers.SerializerMethodField()
+    data_remaining_display = serializers.SerializerMethodField()
+
+    class Meta:
+        model = WiFiSession
+        fields = '__all__'
+        read_only_fields = ['session_id', 'created_at', 'last_activity']
+
+    def get_time_remaining_display(self, obj):
+        if obj.time_remaining_seconds <= 0:
+            return "0:00"
+        minutes, seconds = divmod(obj.time_remaining_seconds, 60)
+        hours, minutes = divmod(minutes, 60)
+        if hours > 0:
+            return f"{hours}:{minutes:02d}:{seconds:02d}"
+        return f"{minutes}:{seconds:02d}"
+
+    def get_data_remaining_display(self, obj):
+        if obj.data_remaining_bytes <= 0:
+            return "0 MB"
+        mb = obj.data_remaining_bytes / (1024 * 1024)
+        if mb >= 1024:
+            return f"{mb / 1024:.2f} GB"
+        return f"{mb:.2f} MB"
+
+
+class WiFiSessionCreateSerializer(serializers.Serializer):
+    """Serializer for creating a new session"""
+    mac_address = serializers.CharField(max_length=17)
+    ip_address = serializers.IPAddressField(required=False)
+    hostname = serializers.CharField(max_length=100, required=False)
+
+
+class WiFiSessionActivateSerializer(serializers.Serializer):
+    """Serializer for activating a session with a rate plan"""
+    rate_plan_id = serializers.IntegerField()
+
+    def validate_rate_plan_id(self, value):
+        if not RatePlan.objects.filter(id=value, is_active=True).exists():
+            raise serializers.ValidationError("Invalid or inactive rate plan")
+        return value
+
+
+class TransactionSerializer(serializers.ModelSerializer):
+    session_mac = serializers.CharField(source='session.mac_address', read_only=True)
+
+    class Meta:
+        model = Transaction
+        fields = '__all__'
+        read_only_fields = ['transaction_id', 'created_at']
+
+
+class UsageStatsSerializer(serializers.ModelSerializer):
+    total_data_display = serializers.SerializerMethodField()
+    total_time_display = serializers.SerializerMethodField()
+
+    class Meta:
+        model = UsageStats
+        fields = '__all__'
+        read_only_fields = ['created_at', 'updated_at']
+
+    def get_total_data_display(self, obj):
+        gb = obj.total_data_bytes / (1024 * 1024 * 1024)
+        if gb >= 1:
+            return f"{gb:.2f} GB"
+        mb = obj.total_data_bytes / (1024 * 1024)
+        return f"{mb:.2f} MB"
+
+    def get_total_time_display(self, obj):
+        hours = obj.total_time_seconds // 3600
+        return f"{hours} hours"
+
+
+class ConnectedClientSerializer(serializers.ModelSerializer):
+    session_status = serializers.CharField(source='session.status', read_only=True)
+    bytes_total = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ConnectedClient
+        fields = '__all__'
+        read_only_fields = ['connected_at', 'last_seen']
+
+    def get_bytes_total(self, obj):
+        total = obj.bytes_downloaded + obj.bytes_uploaded
+        if total >= 1024 * 1024 * 1024:
+            return f"{total / (1024 * 1024 * 1024):.2f} GB"
+        elif total >= 1024 * 1024:
+            return f"{total / (1024 * 1024):.2f} MB"
+        elif total >= 1024:
+            return f"{total / 1024:.2f} KB"
+        return f"{total} B"
+
+
+class DashboardSummarySerializer(serializers.Serializer):
+    """Serializer for dashboard summary data"""
+    # Current stats
+    active_sessions = serializers.IntegerField()
+    connected_clients = serializers.IntegerField()
+    pending_clients = serializers.IntegerField()
+
+    # Today's stats
+    today_revenue = serializers.DecimalField(max_digits=10, decimal_places=2)
+    today_sessions = serializers.IntegerField()
+    today_new_clients = serializers.IntegerField()
+
+    # This month's stats
+    month_revenue = serializers.DecimalField(max_digits=10, decimal_places=2)
+    month_sessions = serializers.IntegerField()
+
+    # System info
+    device_name = serializers.CharField()
+    wifi_ssid = serializers.CharField()
+    uptime_hours = serializers.IntegerField()
+
+
+class AnalyticsQuerySerializer(serializers.Serializer):
+    """Serializer for analytics query parameters"""
+    start_date = serializers.DateField(required=False)
+    end_date = serializers.DateField(required=False)
+    granularity = serializers.ChoiceField(
+        choices=['hourly', 'daily', 'weekly', 'monthly'],
+        default='daily'
+    )
+
+
+class RevenueReportSerializer(serializers.Serializer):
+    """Serializer for revenue reports"""
+    date = serializers.DateField()
+    total_revenue = serializers.DecimalField(max_digits=10, decimal_places=2)
+    coin_revenue = serializers.DecimalField(max_digits=10, decimal_places=2)
+    voucher_revenue = serializers.DecimalField(max_digits=10, decimal_places=2)
+    transaction_count = serializers.IntegerField()
+
+
+class ClientCheckSerializer(serializers.Serializer):
+    """Serializer for checking client authorization"""
+    mac_address = serializers.CharField(max_length=17)
+    ip_address = serializers.IPAddressField(required=False)
+
+
+class ClientAuthResponseSerializer(serializers.Serializer):
+    """Response for client authorization check"""
+    is_authorized = serializers.BooleanField()
+    session_id = serializers.UUIDField(required=False)
+    time_remaining_seconds = serializers.IntegerField(required=False)
+    data_remaining_bytes = serializers.IntegerField(required=False)
+    redirect_url = serializers.CharField(required=False)

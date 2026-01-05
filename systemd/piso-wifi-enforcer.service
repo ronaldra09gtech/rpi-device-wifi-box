@@ -1,0 +1,22 @@
+[Unit]
+Description=Piso WiFi Session Enforcer
+After=network.target piso-wifi-django.service
+Wants=piso-wifi-django.service
+
+[Service]
+Type=simple
+User=root
+Group=root
+WorkingDirectory=/home/pldt-wifi/rpi-device-wifi-box
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/pldt-wifi/rpi-device-wifi-box/venv/bin/python manage.py enforce_sessions --daemon --interval=30
+Restart=always
+RestartSec=10
+
+# Security
+NoNewPrivileges=false
+ProtectSystem=false
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

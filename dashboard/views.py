@@ -1,0 +1,564 @@
+from rest_framework import viewsets, status, permissions
+from rest_framework.decorators import action, api_view, permission_classes
+from rest_framework.response import Response
+from rest_framework.views import APIView
+from django.db.models import Sum, Count, Q
+from django.utils import timezone
+from datetime import timedelta
+import subprocess
+
+from .models import (
+    DeviceConfig, RatePlan, Voucher, WiFiSession,
+    Transaction, UsageStats, ConnectedClient
+)
+from .serializers import (
+    DeviceConfigSerializer, RatePlanSerializer, VoucherSerializer,
+    VoucherCreateSerializer, VoucherRedeemSerializer,
+    WiFiSessionSerializer, WiFiSessionCreateSerializer, WiFiSessionActivateSerializer,
+    TransactionSerializer, UsageStatsSerializer, ConnectedClientSerializer,
+    DashboardSummarySerializer, AnalyticsQuerySerializer, RevenueReportSerializer,
+    ClientCheckSerializer, ClientAuthResponseSerializer
+)
+
+
+class IsAdminOrReadOnly(permissions.BasePermission):
+    """Allow read-only access to all, write access to admin only"""
+    def has_permission(self, request, view):
+        if request.method in permissions.SAFE_METHODS:
+            return True
+        return request.user and request.user.is_staff
+
+
+class DeviceConfigViewSet(viewsets.ModelViewSet):
+    """API endpoint for device configuration"""
+    queryset = DeviceConfig.objects.all()
+    serializer_class = DeviceConfigSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_object(self):
+        """Always return the singleton config"""
+        return DeviceConfig.get_config()
+
+    def list(self, request):
+        """Return the singleton config"""
+        config = self.get_object()
+        serializer = self.get_serializer(config)
+        return Response(serializer.data)
+
+    @action(detail=False, methods=['post'])
+    def apply_wifi_settings(self, request):
+        """Apply WiFi settings to hostapd"""
+        config = self.get_object()
+        try:
+            # Update hostapd configuration
+            hostapd_config = f"""interface=wlan0
+driver=nl80211
+ssid={config.wifi_ssid}
+hw_mode=g
+channel={config.wifi_channel}
+wmm_enabled=0
+macaddr_acl=0
+auth_algs=1
+ignore_broadcast_ssid={'1' if config.wifi_hidden else '0'}
+wpa=2
+wpa_passphrase={config.wifi_password or 'defaultpass123'}
+wpa_key_mgmt=WPA-PSK
+wpa_pairwise=TKIP
+rsn_pairwise=CCMP
+"""
+            with open('/tmp/hostapd.conf.new', 'w') as f:
+                f.write(hostapd_config)
+
+            # Restart hostapd (requires sudo permissions)
+            subprocess.run(['sudo', 'cp', '/tmp/hostapd.conf.new', '/etc/hostapd/hostapd.conf'], check=True)
+            subprocess.run(['sudo', 'systemctl', 'restart', 'hostapd'], check=True)
+
+            return Response({'status': 'success', 'message': 'WiFi settings applied'})
+        except Exception as e:
+            return Response({'status': 'error', 'message': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class RatePlanViewSet(viewsets.ModelViewSet):
+    """API endpoint for rate plans"""
+    queryset = RatePlan.objects.all()
+    serializer_class = RatePlanSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        queryset = RatePlan.objects.all()
+        active_only = self.request.query_params.get('active_only', 'false')
+        if active_only.lower() == 'true':
+            queryset = queryset.filter(is_active=True)
+        return queryset
+
+    @action(detail=True, methods=['post'])
+    def set_default(self, request, pk=None):
+        """Set a rate plan as default"""
+        rate_plan = self.get_object()
+        RatePlan.objects.update(is_default=False)
+        rate_plan.is_default = True
+        rate_plan.save()
+        return Response({'status': 'success'})
+
+
+class VoucherViewSet(viewsets.ModelViewSet):
+    """API endpoint for vouchers"""
+    queryset = Voucher.objects.all()
+    serializer_class = VoucherSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        queryset = Voucher.objects.all()
+        status_filter = self.request.query_params.get('status', None)
+        if status_filter:
+            queryset = queryset.filter(status=status_filter)
+        return queryset
+
+    @action(detail=False, methods=['post'])
+    def generate(self, request):
+        """Generate multiple vouchers"""
+        serializer = VoucherCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        rate_plan = RatePlan.objects.get(id=serializer.validated_data['rate_plan_id'])
+        quantity = serializer.validated_data['quantity']
+        code_length = serializer.validated_data['code_length']
+        expires_in_days = serializer.validated_data.get('expires_in_days')
+
+        expires_at = None
+        if expires_in_days:
+            expires_at = timezone.now() + timedelta(days=expires_in_days)
+
+        vouchers = []
+        for _ in range(quantity):
+            voucher = Voucher.objects.create(
+                code=Voucher.generate_code(code_length),
+                rate_plan=rate_plan,
+                expires_at=expires_at
+            )
+            vouchers.append(voucher)
+
+        return Response(VoucherSerializer(vouchers, many=True).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=False, methods=['post'])
+    def redeem(self, request):
+        """Redeem a voucher code"""
+        serializer = VoucherRedeemSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        code = serializer.validated_data['code']
+        mac_address = serializer.validated_data['mac_address']
+
+        try:
+            voucher = Voucher.objects.get(code=code)
+        except Voucher.DoesNotExist:
+            return Response({'error': 'Invalid voucher code'}, status=status.HTTP_404_NOT_FOUND)
+
+        if not voucher.redeem(mac_address):
+            return Response({'error': 'Voucher already used or expired'}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Create or get session for this client
+        session, created = WiFiSession.objects.get_or_create(
+            mac_address=mac_address,
+            status__in=['pending', 'active'],
+            defaults={'mac_address': mac_address}
+        )
+
+        # Activate session with the voucher's rate plan
+        session.voucher = voucher
+        session.activate(voucher.rate_plan)
+
+        # Create transaction record
+        Transaction.objects.create(
+            transaction_type='voucher',
+            amount=voucher.rate_plan.price_peso,
+            session=session,
+            voucher=voucher,
+            rate_plan=voucher.rate_plan,
+            mac_address=mac_address
+        )
+
+        return Response({
+            'status': 'success',
+            'session': WiFiSessionSerializer(session).data
+        })
+
+    @action(detail=False, methods=['post'])
+    def cancel_expired(self, request):
+        """Cancel all expired vouchers"""
+        expired = Voucher.objects.filter(
+            status='available',
+            expires_at__lt=timezone.now()
+        )
+        count = expired.update(status='expired')
+        return Response({'cancelled_count': count})
+
+
+class WiFiSessionViewSet(viewsets.ModelViewSet):
+    """API endpoint for WiFi sessions"""
+    queryset = WiFiSession.objects.all()
+    serializer_class = WiFiSessionSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        queryset = WiFiSession.objects.all()
+        status_filter = self.request.query_params.get('status', None)
+        mac_address = self.request.query_params.get('mac_address', None)
+
+        if status_filter:
+            queryset = queryset.filter(status=status_filter)
+        if mac_address:
+            queryset = queryset.filter(mac_address=mac_address)
+
+        return queryset
+
+    @action(detail=False, methods=['get'])
+    def active(self, request):
+        """Get all active sessions"""
+        sessions = WiFiSession.objects.filter(status='active')
+        serializer = self.get_serializer(sessions, many=True)
+        return Response(serializer.data)
+
+    @action(detail=True, methods=['post'])
+    def activate(self, request, pk=None):
+        """Activate a session with a rate plan"""
+        session = self.get_object()
+        serializer = WiFiSessionActivateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        rate_plan = RatePlan.objects.get(id=serializer.validated_data['rate_plan_id'])
+        session.activate(rate_plan)
+
+        return Response(WiFiSessionSerializer(session).data)
+
+    @action(detail=True, methods=['post'])
+    def pause(self, request, pk=None):
+        """Pause an active session"""
+        session = self.get_object()
+        if session.status == 'active':
+            session.status = 'paused'
+            session.save()
+        return Response(WiFiSessionSerializer(session).data)
+
+    @action(detail=True, methods=['post'])
+    def resume(self, request, pk=None):
+        """Resume a paused session"""
+        session = self.get_object()
+        if session.status == 'paused':
+            session.status = 'active'
+            session.save()
+        return Response(WiFiSessionSerializer(session).data)
+
+    @action(detail=True, methods=['post'])
+    def terminate(self, request, pk=None):
+        """Terminate a session"""
+        session = self.get_object()
+        session.status = 'disconnected'
+        session.save()
+        return Response(WiFiSessionSerializer(session).data)
+
+    @action(detail=True, methods=['post'])
+    def add_time(self, request, pk=None):
+        """Add time to a session"""
+        session = self.get_object()
+        minutes = request.data.get('minutes', 0)
+        session.add_time(int(minutes))
+        return Response(WiFiSessionSerializer(session).data)
+
+    @action(detail=False, methods=['post'])
+    def check_expired(self, request):
+        """Check and expire outdated sessions"""
+        now = timezone.now()
+        expired = WiFiSession.objects.filter(
+            status='active',
+            expires_at__lt=now
+        )
+        count = expired.update(status='expired')
+        return Response({'expired_count': count})
+
+
+class TransactionViewSet(viewsets.ReadOnlyModelViewSet):
+    """API endpoint for transactions (read-only)"""
+    queryset = Transaction.objects.all()
+    serializer_class = TransactionSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        queryset = Transaction.objects.all()
+
+        # Filter by type
+        tx_type = self.request.query_params.get('type', None)
+        if tx_type:
+            queryset = queryset.filter(transaction_type=tx_type)
+
+        # Filter by date range
+        start_date = self.request.query_params.get('start_date', None)
+        end_date = self.request.query_params.get('end_date', None)
+        if start_date:
+            queryset = queryset.filter(created_at__date__gte=start_date)
+        if end_date:
+            queryset = queryset.filter(created_at__date__lte=end_date)
+
+        return queryset
+
+    @action(detail=False, methods=['get'])
+    def summary(self, request):
+        """Get transaction summary"""
+        today = timezone.now().date()
+        today_start = timezone.make_aware(timezone.datetime.combine(today, timezone.datetime.min.time()))
+
+        today_transactions = Transaction.objects.filter(created_at__gte=today_start)
+        month_transactions = Transaction.objects.filter(created_at__month=today.month, created_at__year=today.year)
+
+        return Response({
+            'today': {
+                'total': today_transactions.aggregate(Sum('amount'))['amount__sum'] or 0,
+                'coin': today_transactions.filter(transaction_type='coin').aggregate(Sum('amount'))['amount__sum'] or 0,
+                'voucher': today_transactions.filter(transaction_type='voucher').aggregate(Sum('amount'))['amount__sum'] or 0,
+                'count': today_transactions.count()
+            },
+            'this_month': {
+                'total': month_transactions.aggregate(Sum('amount'))['amount__sum'] or 0,
+                'coin': month_transactions.filter(transaction_type='coin').aggregate(Sum('amount'))['amount__sum'] or 0,
+                'voucher': month_transactions.filter(transaction_type='voucher').aggregate(Sum('amount'))['amount__sum'] or 0,
+                'count': month_transactions.count()
+            }
+        })
+
+
+class ConnectedClientViewSet(viewsets.ModelViewSet):
+    """API endpoint for connected clients"""
+    queryset = ConnectedClient.objects.all()
+    serializer_class = ConnectedClientSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    @action(detail=False, methods=['post'])
+    def sync(self, request):
+        """Sync connected clients from hostapd"""
+        try:
+            # Get connected stations from hostapd
+            result = subprocess.run(
+                ['sudo', 'hostapd_cli', 'all_sta'],
+                capture_output=True,
+                text=True,
+                timeout=5
+            )
+
+            # Parse the output (format: MAC\ninfo\nMAC\ninfo...)
+            current_macs = set()
+            lines = result.stdout.strip().split('\n')
+            for line in lines:
+                line = line.strip()
+                if len(line) == 17 and line.count(':') == 5:  # MAC address format
+                    current_macs.add(line.upper())
+
+            # Update connected clients
+            # Remove clients that are no longer connected
+            ConnectedClient.objects.exclude(mac_address__in=current_macs).delete()
+
+            # Add new clients
+            for mac in current_macs:
+                client, created = ConnectedClient.objects.get_or_create(
+                    mac_address=mac,
+                    defaults={'ip_address': '0.0.0.0'}
+                )
+                if not created:
+                    client.last_seen = timezone.now()
+                    client.save()
+
+            return Response({
+                'status': 'success',
+                'connected_count': len(current_macs)
+            })
+        except Exception as e:
+            return Response({
+                'status': 'error',
+                'message': str(e)
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    @action(detail=True, methods=['post'])
+    def authorize(self, request, pk=None):
+        """Manually authorize a client"""
+        client = self.get_object()
+        client.is_authorized = True
+        client.save()
+        return Response(ConnectedClientSerializer(client).data)
+
+    @action(detail=True, methods=['post'])
+    def deauthorize(self, request, pk=None):
+        """Deauthorize and block a client"""
+        client = self.get_object()
+        client.is_authorized = False
+        client.save()
+
+        # Disconnect the client using hostapd
+        try:
+            subprocess.run(
+                ['sudo', 'hostapd_cli', 'disassociate', client.mac_address],
+                timeout=5
+            )
+        except Exception:
+            pass
+
+        return Response(ConnectedClientSerializer(client).data)
+
+
+class DashboardSummaryView(APIView):
+    """API endpoint for dashboard summary"""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        today = timezone.now().date()
+        today_start = timezone.make_aware(timezone.datetime.combine(today, timezone.datetime.min.time()))
+        month_start = today.replace(day=1)
+
+        config = DeviceConfig.get_config()
+
+        # Current stats
+        active_sessions = WiFiSession.objects.filter(status='active').count()
+        connected_clients = ConnectedClient.objects.count()
+        pending_clients = ConnectedClient.objects.filter(is_authorized=False).count()
+
+        # Today's stats
+        today_transactions = Transaction.objects.filter(created_at__gte=today_start)
+        today_revenue = today_transactions.aggregate(Sum('amount'))['amount__sum'] or 0
+        today_sessions = WiFiSession.objects.filter(created_at__gte=today_start).count()
+
+        # Unique MACs today
+        today_new_clients = WiFiSession.objects.filter(
+            created_at__gte=today_start
+        ).values('mac_address').distinct().count()
+
+        # This month's stats
+        month_transactions = Transaction.objects.filter(
+            created_at__date__gte=month_start
+        )
+        month_revenue = month_transactions.aggregate(Sum('amount'))['amount__sum'] or 0
+        month_sessions = WiFiSession.objects.filter(created_at__date__gte=month_start).count()
+
+        # System uptime (approximate based on config creation)
+        uptime_hours = int((timezone.now() - config.created_at).total_seconds() / 3600)
+
+        data = {
+            'active_sessions': active_sessions,
+            'connected_clients': connected_clients,
+            'pending_clients': pending_clients,
+            'today_revenue': today_revenue,
+            'today_sessions': today_sessions,
+            'today_new_clients': today_new_clients,
+            'month_revenue': month_revenue,
+            'month_sessions': month_sessions,
+            'device_name': config.device_name,
+            'wifi_ssid': config.wifi_ssid,
+            'uptime_hours': uptime_hours
+        }
+
+        serializer = DashboardSummarySerializer(data)
+        return Response(serializer.data)
+
+
+class AnalyticsView(APIView):
+    """API endpoint for analytics data"""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        serializer = AnalyticsQuerySerializer(data=request.query_params)
+        serializer.is_valid(raise_exception=True)
+
+        end_date = serializer.validated_data.get('end_date') or timezone.now().date()
+        start_date = serializer.validated_data.get('start_date') or (end_date - timedelta(days=30))
+        granularity = serializer.validated_data.get('granularity', 'daily')
+
+        # Get transactions in date range
+        transactions = Transaction.objects.filter(
+            created_at__date__gte=start_date,
+            created_at__date__lte=end_date
+        )
+
+        if granularity == 'daily':
+            # Group by date
+            from django.db.models.functions import TruncDate
+            data = transactions.annotate(
+                date=TruncDate('created_at')
+            ).values('date').annotate(
+                total_revenue=Sum('amount'),
+                transaction_count=Count('id'),
+                coin_revenue=Sum('amount', filter=Q(transaction_type='coin')),
+                voucher_revenue=Sum('amount', filter=Q(transaction_type='voucher'))
+            ).order_by('date')
+        else:
+            # For other granularities, return daily data (can be aggregated by frontend)
+            from django.db.models.functions import TruncDate
+            data = transactions.annotate(
+                date=TruncDate('created_at')
+            ).values('date').annotate(
+                total_revenue=Sum('amount'),
+                transaction_count=Count('id'),
+                coin_revenue=Sum('amount', filter=Q(transaction_type='coin')),
+                voucher_revenue=Sum('amount', filter=Q(transaction_type='voucher'))
+            ).order_by('date')
+
+        # Fill in missing dates with zeros
+        result = []
+        current_date = start_date
+        data_dict = {item['date']: item for item in data}
+
+        while current_date <= end_date:
+            if current_date in data_dict:
+                result.append(data_dict[current_date])
+            else:
+                result.append({
+                    'date': current_date,
+                    'total_revenue': 0,
+                    'transaction_count': 0,
+                    'coin_revenue': 0,
+                    'voucher_revenue': 0
+                })
+            current_date += timedelta(days=1)
+
+        return Response(result)
+
+
+# Public API endpoints (no authentication required for captive portal)
+class PortalClientCheckView(APIView):
+    """Check if a client is authorized (for captive portal)"""
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        serializer = ClientCheckSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        mac_address = serializer.validated_data['mac_address']
+        ip_address = serializer.validated_data.get('ip_address')
+
+        # Find active session for this MAC
+        session = WiFiSession.objects.filter(
+            mac_address=mac_address,
+            status='active'
+        ).first()
+
+        if session and session.is_valid():
+            return Response({
+                'is_authorized': True,
+                'session_id': session.session_id,
+                'time_remaining_seconds': session.time_remaining_seconds,
+                'data_remaining_bytes': session.data_remaining_bytes
+            })
+
+        # Get available rate plans for the portal
+        rate_plans = RatePlan.objects.filter(is_active=True)
+
+        return Response({
+            'is_authorized': False,
+            'redirect_url': '/portal/login',
+            'rate_plans': RatePlanSerializer(rate_plans, many=True).data
+        })
+
+
+class PortalRatePlansView(APIView):
+    """Get available rate plans (for captive portal)"""
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request):
+        rate_plans = RatePlan.objects.filter(is_active=True)
+        return Response(RatePlanSerializer(rate_plans, many=True).data)
