@@ -1,6 +1,5 @@
-from django.conf.urls import url,include
 from rest_framework import routers
-from django.urls import path
+from django.urls import path, include, re_path
 
 from authentication.view_google import GoogleSocialAuthView
 from authentication.views import *
@@ -10,7 +9,7 @@ routers.register(r'users',UserViewset)
 
 
 urlpatterns = [
-    url(r'^',include(routers.urls)),
+    re_path(r'^', include(routers.urls)),
     path('register/', RegisterViewset.as_view(),name="register"),
     path('login/', LoginAPIView.as_view(),name="login"),
     path('logout/', LogoutAPIView.as_view(), name="logout"),

@@ -1,0 +1,44 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+.env
+*.egg-info/
+dist/
+build/
+
+# Django
+db.sqlite3
+*.log
+staticfiles/
+media/avatars/*
+!media/avatars/default.jpeg
+
+# Node
+node_modules/
+quasar-project/node_modules/
+quasar-project/dist/
+quasar-project/.quasar/
+npm-debug.log*
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local config
+*.local
+.env.local
+
+# Compiled files
+*.pyc
