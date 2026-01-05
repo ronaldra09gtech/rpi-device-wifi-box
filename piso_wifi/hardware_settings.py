@@ -173,8 +173,8 @@ BANDWIDTH_CONFIG = {
 # =============================================================================
 
 REMOTE_MANAGEMENT = {
-    # Fleet server URL
-    'server_url': '',  # e.g., 'https://your-fleet-server.com'
+    # Fleet server URL (your Docker host IP)
+    'server_url': 'http://192.168.0.184:8000',  # Change this to your fleet server IP
 
     # Authentication
     'device_token': '',  # Set after device registration

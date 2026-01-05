@@ -428,11 +428,12 @@ class RemoteManagementConfig(models.Model):
     enabled = models.BooleanField(default=False)
 
     # Management server URL (central server)
+    # Default: Your local Docker fleet server. Change for production.
     server_url = models.URLField(
         max_length=255,
         blank=True,
-        default='https://manage.pisowifi.cloud',
-        help_text='Central management server URL'
+        default='http://192.168.0.184:8000',
+        help_text='Fleet management server URL'
     )
 
     # Device authentication
