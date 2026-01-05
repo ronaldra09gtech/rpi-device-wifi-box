@@ -52,6 +52,9 @@ class DeviceConfig(models.Model):
     operating_start_time = models.TimeField(null=True, blank=True)
     operating_end_time = models.TimeField(null=True, blank=True)
 
+    # Config version (for sync with fleet server)
+    config_version = models.IntegerField(default=1)
+
     # System
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -202,6 +205,10 @@ class WiFiSession(models.Model):
     # Billing
     amount_paid = models.DecimalField(max_digits=10, decimal_places=2, default=0)
 
+    # Sync tracking
+    synced_to_server = models.BooleanField(default=False)
+    synced_at = models.DateTimeField(null=True, blank=True)
+
     # Timestamps
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -211,6 +218,7 @@ class WiFiSession(models.Model):
             models.Index(fields=['mac_address']),
             models.Index(fields=['status']),
             models.Index(fields=['created_at']),
+            models.Index(fields=['synced_to_server']),
         ]
 
     def __str__(self):
@@ -319,6 +327,11 @@ class Transaction(models.Model):
 
     # Client info
     mac_address = models.CharField(max_length=17, blank=True)
+    description = models.TextField(blank=True)
+
+    # Sync tracking
+    synced_to_server = models.BooleanField(default=False)
+    synced_at = models.DateTimeField(null=True, blank=True)
 
     # Timestamps
     created_at = models.DateTimeField(auto_now_add=True)
@@ -328,6 +341,7 @@ class Transaction(models.Model):
         indexes = [
             models.Index(fields=['transaction_type']),
             models.Index(fields=['created_at']),
+            models.Index(fields=['synced_to_server']),
         ]
 
     def __str__(self):

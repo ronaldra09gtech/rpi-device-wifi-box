@@ -126,18 +126,34 @@ class RemoteManagementService:
         return "unknown"
 
     def send_heartbeat(self) -> bool:
-        """Send heartbeat to management server"""
+        """Send heartbeat to management server (Fleet Server API v1)"""
         if not self.config.enabled:
             return False
 
         try:
+            # Get metrics for heartbeat
+            system_info = self._get_system_info()
             device_info = self.get_device_info()
 
+            heartbeat_data = {
+                'config_version': getattr(self.device_config, 'config_version', 0),
+                'metrics': {
+                    'cpu_usage': self._get_cpu_usage(),
+                    'memory_usage': self._get_memory_usage(),
+                    'disk_usage': self._get_disk_usage(),
+                    'temperature': system_info.get('cpu_temperature'),
+                    'uptime_seconds': system_info.get('uptime_seconds', 0),
+                    'active_connections': WiFiSession.objects.filter(status='active').count(),
+                    'bandwidth_up': 0,
+                    'bandwidth_down': 0,
+                },
+                'stats': device_info.get('stats', {})
+            }
+
             response = requests.post(
-                f"{self.config.server_url}/api/devices/heartbeat/",
-                json=device_info,
+                f"{self.config.server_url}/api/devices/v1/heartbeat/",
+                json=heartbeat_data,
                 headers={
-                    'Authorization': f'Bearer {self.config.api_key}',
                     'X-Device-Token': self.config.device_token
                 },
                 timeout=30
@@ -148,11 +164,26 @@ class RemoteManagementService:
             self.config.save()
 
             if response.ok:
-                # Check for pending commands
                 data = response.json()
+
+                # Process pending commands
                 if 'commands' in data:
                     for cmd in data['commands']:
                         self._queue_command(cmd)
+
+                # Process config update
+                if 'config_update' in data and data['config_update']:
+                    config_update = data['config_update']
+                    self._apply_config_update(config_update.get('config', {}))
+                    # Update local config version
+                    self.device_config.config_version = config_update.get('version', 0)
+                    self.device_config.save()
+
+                # Check for firmware update
+                if 'firmware_update' in data and data['firmware_update']:
+                    firmware = data['firmware_update']
+                    if not firmware.get('optional', False):
+                        self._initiate_firmware_update(firmware)
 
             return response.ok
         except requests.RequestException as e:
@@ -162,37 +193,197 @@ class RemoteManagementService:
             self.config.save()
             return False
 
-    def register_device(self, api_key: str = None) -> dict:
-        """Register this device with the management server"""
-        if api_key:
-            self.config.api_key = api_key
-            self.config.save()
-
+    def _get_cpu_usage(self) -> float:
+        """Get current CPU usage percentage"""
         try:
-            device_info = self.get_device_info()
-            device_info['registration'] = True
+            with open('/proc/stat', 'r') as f:
+                line = f.readline()
+                values = [int(x) for x in line.split()[1:]]
+                idle = values[3]
+                total = sum(values)
+                return round((1 - idle / total) * 100, 1)
+        except:
+            return 0.0
+
+    def _get_memory_usage(self) -> float:
+        """Get current memory usage percentage"""
+        try:
+            with open('/proc/meminfo', 'r') as f:
+                meminfo = {}
+                for line in f:
+                    parts = line.split(':')
+                    if len(parts) == 2:
+                        key = parts[0].strip()
+                        value = parts[1].strip().split()[0]
+                        meminfo[key] = int(value)
+                total = meminfo.get('MemTotal', 1)
+                available = meminfo.get('MemAvailable', meminfo.get('MemFree', 0))
+                return round((1 - available / total) * 100, 1)
+        except:
+            return 0.0
+
+    def _get_disk_usage(self) -> float:
+        """Get disk usage percentage"""
+        try:
+            result = subprocess.run(['df', '/'], capture_output=True, text=True, timeout=5)
+            if result.returncode == 0:
+                lines = result.stdout.strip().split('\n')
+                if len(lines) > 1:
+                    parts = lines[1].split()
+                    if len(parts) >= 5:
+                        return float(parts[4].replace('%', ''))
+        except:
+            pass
+        return 0.0
+
+    def _initiate_firmware_update(self, firmware_info: dict):
+        """Initiate firmware update from fleet server"""
+        try:
+            from dashboard.services.firmware_update import get_firmware_update_service
+            updater = get_firmware_update_service()
+            updater.start_update(
+                version=firmware_info.get('version'),
+                download_url=f"{self.config.server_url}{firmware_info.get('download_url')}",
+                checksum=firmware_info.get('checksum'),
+                size_bytes=firmware_info.get('size_bytes', 0)
+            )
+        except Exception as e:
+            logger.error(f"Failed to initiate firmware update: {e}")
+
+    def register_device(self, provisioning_token: str) -> dict:
+        """Register this device with the fleet management server using provisioning token"""
+        try:
+            registration_data = {
+                'provisioning_token': provisioning_token,
+                'serial_number': self.device_config.device_id,
+                'mac_address': self._get_mac_address(),
+                'model': 'PisoWiFi-RPi4',
+                'firmware_version': self._get_firmware_version(),
+                'hardware_version': self._get_hardware_version(),
+                'device_name': self.device_config.device_name
+            }
 
             response = requests.post(
-                f"{self.config.server_url}/api/devices/register/",
-                json=device_info,
-                headers={
-                    'Authorization': f'Bearer {self.config.api_key}',
-                    'X-Device-Token': self.config.device_token
-                },
+                f"{self.config.server_url}/api/devices/v1/register/",
+                json=registration_data,
                 timeout=30
             )
 
             if response.ok:
+                data = response.json()
+                # Save device token from server
+                self.config.device_token = data.get('device_token')
                 self.config.is_registered = True
                 self.config.registered_at = timezone.now()
                 self.config.enabled = True
                 self.config.save()
-                return {'status': 'success', 'message': 'Device registered successfully'}
+
+                # Apply initial config if provided
+                if 'config' in data and data['config']:
+                    self._apply_config_update(data['config'])
+
+                return {
+                    'status': 'success',
+                    'message': 'Device registered successfully',
+                    'device_id': data.get('device_id')
+                }
             else:
-                return {'status': 'error', 'message': response.text}
+                error_data = response.json() if response.headers.get('content-type') == 'application/json' else {}
+                return {
+                    'status': 'error',
+                    'message': error_data.get('error', f'HTTP {response.status_code}')
+                }
         except requests.RequestException as e:
             logger.error(f"Registration failed: {e}")
             return {'status': 'error', 'message': str(e)}
+
+    def _get_mac_address(self) -> str:
+        """Get WiFi interface MAC address"""
+        try:
+            with open('/sys/class/net/wlan0/address', 'r') as f:
+                return f.read().strip().upper()
+        except:
+            return "00:00:00:00:00:00"
+
+    def _get_hardware_version(self) -> str:
+        """Get Raspberry Pi hardware version"""
+        try:
+            with open('/proc/device-tree/model', 'r') as f:
+                return f.read().strip().replace('\x00', '')
+        except:
+            return "Raspberry Pi"
+
+    def report_command_result(self, command_id: str, success: bool,
+                              result: dict = None, error: str = None) -> bool:
+        """Report command execution result to fleet server"""
+        try:
+            response = requests.post(
+                f"{self.config.server_url}/api/devices/v1/commands/{command_id}/result/",
+                json={
+                    'success': success,
+                    'result': result or {},
+                    'error': error or ''
+                },
+                headers={'X-Device-Token': self.config.device_token},
+                timeout=30
+            )
+            return response.ok
+        except requests.RequestException as e:
+            logger.error(f"Failed to report command result: {e}")
+            return False
+
+    def sync_stats(self) -> bool:
+        """Sync local sessions and transactions to fleet server"""
+        try:
+            # Get unsynchronized sessions
+            sessions = list(WiFiSession.objects.filter(
+                synced_to_server=False
+            ).values(
+                'session_id', 'mac_address', 'ip_address', 'status',
+                'started_at', 'expires_at', 'time_remaining_seconds',
+                'data_used_bytes', 'amount_paid'
+            )[:50])
+
+            # Get unsynchronized transactions
+            transactions = list(Transaction.objects.filter(
+                synced_to_server=False
+            ).values(
+                'transaction_id', 'transaction_type', 'amount',
+                'created_at', 'mac_address', 'description'
+            )[:50])
+
+            if not sessions and not transactions:
+                return True
+
+            response = requests.post(
+                f"{self.config.server_url}/api/devices/v1/stats/sync/",
+                json={
+                    'sessions': sessions,
+                    'transactions': transactions
+                },
+                headers={'X-Device-Token': self.config.device_token},
+                timeout=60
+            )
+
+            if response.ok:
+                data = response.json()
+                # Mark as synced
+                if data.get('synced_sessions', 0) > 0:
+                    session_ids = [s['session_id'] for s in sessions]
+                    WiFiSession.objects.filter(session_id__in=session_ids).update(
+                        synced_to_server=True
+                    )
+                if data.get('synced_transactions', 0) > 0:
+                    tx_ids = [t['transaction_id'] for t in transactions]
+                    Transaction.objects.filter(transaction_id__in=tx_ids).update(
+                        synced_to_server=True
+                    )
+                return True
+
+            return False
+        except requests.RequestException as e:
+            logger.error(f"Stats sync failed: {e}")
+            return False
 
     def _queue_command(self, cmd_data: dict):
         """Queue a command received from management server"""

@@ -1,0 +1,29 @@
+[Unit]
+Description=Piso WiFi Remote Management Heartbeat
+After=network-online.target piso-wifi-web.service
+Wants=network-online.target
+Requires=piso-wifi-web.service
+
+[Service]
+Type=simple
+User=root
+Group=root
+WorkingDirectory=/home/pldt-wifi/rpi-device-wifi-box
+Environment=PYTHONUNBUFFERED=1
+Environment=DJANGO_SETTINGS_MODULE=piso_wifi.settings
+ExecStart=/home/pldt-wifi/rpi-device-wifi-box/venv/bin/python manage.py remote_heartbeat --daemon --interval=60
+Restart=always
+RestartSec=30
+
+# Logging
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=piso-wifi-heartbeat
+
+# Security
+NoNewPrivileges=false
+ProtectSystem=false
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
