@@ -71,38 +71,32 @@ export const getMe = async ({commit}) => {
 }
 
 export const init = async ({commit, dispatch}) => {
-  //Build run
-  // const {status, data} = await api.post('/auth/refresh/', token, {}, {
-  //     withCredentials: true
-  //   });
-  // if (data['code'] === 'token_not_valid'){
-  //   commit("removeToken")
-  //   api.defaults.headers.common.Authorization = ``;
-  // } else{
-  //   commit('setToken', data.access)
-  //   api.defaults.headers.common.Authorization = `Bearer ${data.access}`;
-  // }
-
   const credential = Cookies.get('refresh_token')
 
-  if (credential !== null) {
-    const token = {'refresh': window.atob(credential)}
-    console.log(token)
-    const {status, data} = await api.post('/auth/token-refresh/', token, {}, {
-      withCredentials: true
-    }).catch(err => {
-      commit("removeToken")
-      api.defaults.headers.common.Authorization = ``;
-    })
-    console.log(data)
-    console.log(status)
-    if (status === 200) {
-      commit('setToken', data.access)
-      api.defaults.headers.common.Authorization = `Bearer ${data.access}`;
-      dispatch('getMe')
+  if (credential) {
+    try {
+      const refreshToken = window.atob(credential)
+      const response = await api.post('/auth/token-refresh/', {
+        refresh: refreshToken
+      }, {
+        withCredentials: true
+      })
+
+      if (response.status === 200 && response.data.access) {
+        commit('setToken', response.data.access)
+        api.defaults.headers.common.Authorization = `Bearer ${response.data.access}`
+        await dispatch('getMe')
+      } else {
+        commit('removeToken')
+        api.defaults.headers.common.Authorization = ''
+      }
+    } catch (err) {
+      console.error('Session restore failed:', err)
+      commit('removeToken')
+      api.defaults.headers.common.Authorization = ''
     }
   } else {
-    commit("removeToken")
-    api.defaults.headers.common.Authorization = ``;
+    commit('removeToken')
+    api.defaults.headers.common.Authorization = ''
   }
 }

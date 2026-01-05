@@ -1,11 +1,10 @@
-import {Cookies} from "quasar";
-import {api} from "boot/axios";
-import {getShipType} from "src/store/auth/actions";
+import { Cookies } from "quasar"
+import { api } from "boot/axios"
 
-export const setToken = (state, token) =>{
+export const setToken = (state, token) => {
   state.token = token
   state.isAuthenticated = true
-  window.localStorage.setItem('token', true)
+  window.localStorage.setItem('token', 'true')
 }
 
 export const removeToken = (state, token) =>{

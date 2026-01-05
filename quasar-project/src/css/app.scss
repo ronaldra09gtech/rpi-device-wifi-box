@@ -1,4 +1,336 @@
 // app global css in SCSS form
+
+// ============================================
+// FOCUS STATES - Keyboard Navigation
+// ============================================
+*:focus {
+  outline: none;
+}
+
+*:focus-visible {
+  outline: 2px solid $primary !important;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.q-btn:focus-visible {
+  box-shadow: 0 0 0 3px rgba($primary, 0.3) !important;
+}
+
+.q-field--outlined:focus-within {
+  .q-field__control {
+    border-color: $primary !important;
+    box-shadow: 0 0 0 2px rgba($primary, 0.2);
+  }
+}
+
+.q-checkbox:focus-visible,
+.q-radio:focus-visible {
+  .q-checkbox__inner,
+  .q-radio__inner {
+    box-shadow: 0 0 0 3px rgba($primary, 0.3);
+    border-radius: 4px;
+  }
+}
+
+// ============================================
+// HOVER EFFECTS - Interactive Elements
+// ============================================
+.q-btn {
+  transition: all 0.2s ease-in-out !important;
+
+  &:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  }
+
+  &:active:not(:disabled) {
+    transform: translateY(0);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  }
+}
+
+.q-btn--flat:hover:not(:disabled),
+.q-btn--outline:hover:not(:disabled) {
+  background: rgba($primary, 0.08) !important;
+}
+
+.q-card {
+  transition: all 0.2s ease-in-out;
+}
+
+.q-card.hoverable:hover,
+.stat-card:hover,
+.modern-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.12) !important;
+}
+
+.q-item {
+  transition: background-color 0.15s ease;
+}
+
+.q-item--clickable:hover {
+  background: rgba($primary, 0.06);
+}
+
+// ============================================
+// LOADING SKELETON ANIMATIONS
+// ============================================
+@keyframes skeleton-loading {
+  0% {
+    background-position: -200px 0;
+  }
+  100% {
+    background-position: calc(200px + 100%) 0;
+  }
+}
+
+.skeleton {
+  background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+  background-size: 200px 100%;
+  animation: skeleton-loading 1.5s infinite;
+  border-radius: 4px;
+}
+
+.skeleton-text {
+  @extend .skeleton;
+  height: 16px;
+  margin-bottom: 8px;
+
+  &.skeleton-text--title {
+    height: 24px;
+    width: 60%;
+  }
+
+  &.skeleton-text--subtitle {
+    height: 14px;
+    width: 40%;
+  }
+}
+
+.skeleton-avatar {
+  @extend .skeleton;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+}
+
+.skeleton-card {
+  @extend .skeleton;
+  height: 120px;
+  border-radius: 12px;
+}
+
+.skeleton-chart {
+  @extend .skeleton;
+  height: 200px;
+  border-radius: 8px;
+}
+
+.skeleton-row {
+  @extend .skeleton;
+  height: 48px;
+  margin-bottom: 8px;
+  border-radius: 4px;
+}
+
+// ============================================
+// PAGE TRANSITIONS
+// ============================================
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.2s ease;
+}
+
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+}
+
+.slide-up-enter-active,
+.slide-up-leave-active {
+  transition: all 0.3s ease;
+}
+
+.slide-up-enter-from {
+  opacity: 0;
+  transform: translateY(20px);
+}
+
+.slide-up-leave-to {
+  opacity: 0;
+  transform: translateY(-20px);
+}
+
+// ============================================
+// TOAST/NOTIFICATION ENHANCEMENTS
+// ============================================
+.q-notification {
+  border-radius: 12px !important;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.2) !important;
+
+  &--standard {
+    padding: 12px 16px !important;
+  }
+}
+
+.q-notification__icon {
+  font-size: 24px !important;
+}
+
+// ============================================
+// BUTTON LOADING STATE
+// ============================================
+.q-btn--loading {
+  opacity: 0.8;
+  pointer-events: none;
+
+  .q-spinner {
+    margin-right: 8px;
+  }
+}
+
+// ============================================
+// DIALOG ENHANCEMENTS
+// ============================================
+.q-dialog__inner {
+  animation: dialog-pop 0.25s ease-out;
+}
+
+@keyframes dialog-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.confirm-dialog {
+  .q-card {
+    border-radius: 16px;
+    min-width: 320px;
+  }
+
+  .q-card__section--vert {
+    padding: 24px;
+  }
+}
+
+// ============================================
+// TABLE HOVER EFFECTS
+// ============================================
+.q-table tbody tr {
+  transition: background-color 0.15s ease;
+
+  &:hover {
+    background: rgba($primary, 0.04);
+  }
+}
+
+.q-table--dense tbody tr:hover {
+  background: rgba($primary, 0.06);
+}
+
+// ============================================
+// INPUT ENHANCEMENTS
+// ============================================
+.q-field--outlined .q-field__control {
+  transition: all 0.2s ease;
+}
+
+.q-field--outlined .q-field__control:hover:not(.q-field--focused) {
+  border-color: rgba($primary, 0.5);
+}
+
+// ============================================
+// BADGE PULSE ANIMATION
+// ============================================
+@keyframes badge-pulse {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.1);
+  }
+}
+
+.q-badge--floating {
+  animation: badge-pulse 2s infinite;
+}
+
+// ============================================
+// STATUS INDICATORS
+// ============================================
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  margin-right: 8px;
+
+  &.status-dot--online {
+    background: $positive;
+    box-shadow: 0 0 0 3px rgba($positive, 0.2);
+    animation: pulse-green 2s infinite;
+  }
+
+  &.status-dot--offline {
+    background: $negative;
+  }
+
+  &.status-dot--warning {
+    background: $warning;
+    animation: pulse-yellow 2s infinite;
+  }
+}
+
+@keyframes pulse-green {
+  0%, 100% {
+    box-shadow: 0 0 0 3px rgba($positive, 0.2);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba($positive, 0.1);
+  }
+}
+
+@keyframes pulse-yellow {
+  0%, 100% {
+    box-shadow: 0 0 0 3px rgba($warning, 0.2);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba($warning, 0.1);
+  }
+}
+
+// ============================================
+// SCROLL ENHANCEMENTS
+// ============================================
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #f1f1f1;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #c1c1c1;
+  border-radius: 4px;
+
+  &:hover {
+    background: #a8a8a8;
+  }
+}
+
+// ============================================
+// ORIGINAL STYLES
+// ============================================
 .container-box {
   min-width: 500px;
   max-width: 500px;

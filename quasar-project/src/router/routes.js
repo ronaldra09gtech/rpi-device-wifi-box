@@ -1,33 +1,34 @@
 
 const routes = [
+  // Captive Portal - Main entry point for WiFi users
   {
     path: '/',
-    component: () => import('layouts/HomeLayout.vue'),
+    component: () => import('layouts/PortalLayout.vue'),
     children: [
-      { path: '', component: () => import('pages/Index.vue') },
+      { path: '', component: () => import('pages/Portal.vue') },
+      { path: 'portal', component: () => import('pages/Portal.vue') },
     ]
   },
+  // Admin Login
   {
-    path: '/',
+    path: '/login',
     component: () => import('layouts/EmptyLayout.vue'),
     children: [
-      { path: 'login', component: () => import('pages/Login.vue') },
-      { path: 'sign-up', component: () => import('pages/SignUp.vue') },
-      { path: 'forgot-password', component: () => import('pages/ForgotPassword.vue') },
-      { path: 'new-password', component: () => import('pages/NewPassword.vue') },
-      { path: 'msg', component: () => import('pages/Msg.vue') },
-      { path: 'email-verify', component: () => import('pages/msg/email-verify.vue') },
-      { path: 'request-password', component: () => import('pages/msg/password-request.vue') },
-      { path: 'request-email', component: () => import('pages/msg/success-register.vue') },
-      { path: 'sign-out', component: () => import('pages/SignOut.vue') },
+      { path: '', component: () => import('pages/Login.vue') },
     ]
   },
   {
     path: '/dashboard',
     component: () => import('layouts/DashLayout.vue'),
+    meta: { requiresAuth: true },
     children: [
-      { path: '', component: () => import('pages/dashboard/Route.vue') },
+      { path: '', redirect: '/dashboard/home' },
       { path: 'home', component: () => import('pages/dashboard/Index.vue') },
+      { path: 'sessions', component: () => import('pages/dashboard/Sessions.vue') },
+      { path: 'vouchers', component: () => import('pages/dashboard/Vouchers.vue') },
+      { path: 'analytics', component: () => import('pages/dashboard/Analytics.vue') },
+      { path: 'logs', component: () => import('pages/dashboard/Logs.vue') },
+      { path: 'devices', component: () => import('pages/dashboard/Devices.vue') },
       { path: 'settings', component: () => import('pages/dashboard/Settings/Index.vue') },
     ]
   },

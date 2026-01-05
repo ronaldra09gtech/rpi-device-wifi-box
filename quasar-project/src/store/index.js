@@ -1,7 +1,7 @@
 import { store } from 'quasar/wrappers'
 import { createStore } from 'vuex'
 import auth from './auth'
-// import example from './module-example'
+import dashboard from './dashboard'
 
 /*
  * If not building with SSR mode, you can
@@ -16,7 +16,7 @@ export default store(function (/* { ssrContext } */) {
   const Store = createStore({
     modules: {
       auth,
-      // example
+      dashboard
     },
 
     // enable strict mode (adds overhead!)

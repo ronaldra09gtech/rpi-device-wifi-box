@@ -14,7 +14,7 @@ const BundleTracker = require("webpack-bundle-tracker")
 let publicPath = 'http://localhost:8080/'
 
 if (process.env.NODE_ENV == 'production') {
-  publicPath = '../static/prod/'
+  publicPath = '/'  // Serve assets from root when using nginx SPA mode
 }
 
 

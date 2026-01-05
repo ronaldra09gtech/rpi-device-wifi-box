@@ -32,6 +32,26 @@ class DeviceConfig(models.Model):
     bandwidth_limit_mbps = models.DecimalField(max_digits=5, decimal_places=2, default=5.0)
     idle_timeout_minutes = models.IntegerField(default=5)
 
+    # QoS Settings
+    qos_enabled = models.BooleanField(default=True)
+    qos_gaming_priority = models.BooleanField(default=True, help_text='Prioritize gaming traffic')
+    qos_video_priority = models.BooleanField(default=True, help_text='Prioritize video streaming')
+    qos_voip_priority = models.BooleanField(default=True, help_text='Prioritize VoIP traffic')
+
+    # Content Filtering
+    content_filter_enabled = models.BooleanField(default=False)
+    block_adult_content = models.BooleanField(default=True)
+    block_gambling = models.BooleanField(default=False)
+    block_social_media = models.BooleanField(default=False)
+    custom_blocked_domains = models.TextField(blank=True, help_text='One domain per line')
+
+    # Scheduled Maintenance
+    auto_reboot_enabled = models.BooleanField(default=False)
+    auto_reboot_time = models.TimeField(null=True, blank=True, help_text='Daily reboot time (HH:MM)')
+    operating_hours_enabled = models.BooleanField(default=False)
+    operating_start_time = models.TimeField(null=True, blank=True)
+    operating_end_time = models.TimeField(null=True, blank=True)
+
     # System
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -169,6 +189,8 @@ class WiFiSession(models.Model):
     # Time tracking
     started_at = models.DateTimeField(blank=True, null=True)
     expires_at = models.DateTimeField(blank=True, null=True)
+    paused_at = models.DateTimeField(blank=True, null=True)
+    total_paused_seconds = models.IntegerField(default=0)
     last_activity = models.DateTimeField(auto_now=True)
 
     # Usage tracking
@@ -235,6 +257,43 @@ class WiFiSession(models.Model):
         if self.status == 'expired':
             self.status = 'active'
         self.save()
+
+    def pause(self):
+        """Pause the session timer"""
+        if self.status != 'active':
+            return False
+        self.status = 'paused'
+        self.paused_at = timezone.now()
+        self.save()
+        return True
+
+    def resume(self):
+        """Resume a paused session"""
+        if self.status != 'paused' or not self.paused_at:
+            return False
+
+        # Calculate how long the session was paused
+        paused_duration = (timezone.now() - self.paused_at).total_seconds()
+        self.total_paused_seconds += int(paused_duration)
+
+        # Extend the expiration time by the paused duration
+        if self.expires_at:
+            self.expires_at += timezone.timedelta(seconds=paused_duration)
+
+        self.status = 'active'
+        self.paused_at = None
+        self.save()
+        return True
+
+    def get_time_remaining(self):
+        """Get actual time remaining considering pause state"""
+        if self.status == 'paused' and self.paused_at:
+            # If paused, calculate based on when it was paused
+            if self.expires_at:
+                return max(0, int((self.expires_at - self.paused_at).total_seconds()))
+        elif self.status == 'active' and self.expires_at:
+            return max(0, int((self.expires_at - timezone.now()).total_seconds()))
+        return self.time_remaining_seconds
 
 
 class Transaction(models.Model):
@@ -343,3 +402,412 @@ class ConnectedClient(models.Model):
     def __str__(self):
         status = "Authorized" if self.is_authorized else "Pending"
         return f"{self.mac_address} ({status})"
+
+
+# =============================================================================
+# Remote Management Models
+# =============================================================================
+
+class RemoteManagementConfig(models.Model):
+    """Configuration for remote management feature"""
+    # Enable/disable remote management
+    enabled = models.BooleanField(default=False)
+
+    # Management server URL (central server)
+    server_url = models.URLField(
+        max_length=255,
+        blank=True,
+        default='https://manage.pisowifi.cloud',
+        help_text='Central management server URL'
+    )
+
+    # Device authentication
+    device_token = models.CharField(
+        max_length=128,
+        blank=True,
+        unique=True,
+        help_text='Unique token for this device'
+    )
+    api_key = models.CharField(
+        max_length=128,
+        blank=True,
+        help_text='API key for authentication with management server'
+    )
+
+    # Registration status
+    is_registered = models.BooleanField(default=False)
+    registered_at = models.DateTimeField(null=True, blank=True)
+
+    # Heartbeat settings
+    heartbeat_interval_seconds = models.IntegerField(default=60)
+    last_heartbeat = models.DateTimeField(null=True, blank=True)
+    last_heartbeat_status = models.CharField(max_length=50, blank=True)
+
+    # Remote access settings
+    allow_remote_config = models.BooleanField(default=True, help_text='Allow remote configuration changes')
+    allow_remote_reboot = models.BooleanField(default=False, help_text='Allow remote reboot commands')
+    allow_remote_commands = models.BooleanField(default=False, help_text='Allow remote command execution')
+
+    # Sync settings
+    auto_sync_config = models.BooleanField(default=True, help_text='Automatically sync config to server')
+    auto_sync_stats = models.BooleanField(default=True, help_text='Automatically sync stats to server')
+    sync_interval_minutes = models.IntegerField(default=5)
+    last_sync = models.DateTimeField(null=True, blank=True)
+
+    # Timestamps
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Remote Management Configuration'
+        verbose_name_plural = 'Remote Management Configurations'
+
+    def __str__(self):
+        status = "Enabled" if self.enabled else "Disabled"
+        return f"Remote Management ({status})"
+
+    @classmethod
+    def get_config(cls):
+        """Get or create the singleton config"""
+        config, created = cls.objects.get_or_create(pk=1)
+        if created:
+            # Generate a unique device token
+            config.device_token = secrets.token_urlsafe(48)
+            config.save()
+        return config
+
+    def generate_new_token(self):
+        """Generate a new device token"""
+        self.device_token = secrets.token_urlsafe(48)
+        self.is_registered = False
+        self.registered_at = None
+        self.save()
+        return self.device_token
+
+
+class RemoteCommand(models.Model):
+    """Store remote commands received from management server"""
+    command_id = models.UUIDField(default=uuid.uuid4, unique=True)
+
+    # Command details
+    COMMAND_TYPES = [
+        ('reboot', 'Reboot Device'),
+        ('restart_services', 'Restart Services'),
+        ('update_config', 'Update Configuration'),
+        ('sync_rates', 'Sync Rate Plans'),
+        ('fetch_stats', 'Fetch Statistics'),
+        ('disconnect_client', 'Disconnect Client'),
+        ('execute', 'Execute Custom Command'),
+    ]
+    command_type = models.CharField(max_length=50, choices=COMMAND_TYPES)
+    command_data = models.JSONField(default=dict, blank=True)
+
+    # Status
+    STATUS_CHOICES = [
+        ('pending', 'Pending'),
+        ('executing', 'Executing'),
+        ('completed', 'Completed'),
+        ('failed', 'Failed'),
+        ('cancelled', 'Cancelled'),
+    ]
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
+    result = models.JSONField(default=dict, blank=True)
+    error_message = models.TextField(blank=True)
+
+    # Source info
+    source_ip = models.GenericIPAddressField(null=True, blank=True)
+    source_user = models.CharField(max_length=100, blank=True)
+
+    # Timestamps
+    created_at = models.DateTimeField(auto_now_add=True)
+    executed_at = models.DateTimeField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.command_type} ({self.status})"
+
+
+class RemoteAccessToken(models.Model):
+    """Tokens for remote access to this device"""
+    token = models.CharField(max_length=128, unique=True)
+    name = models.CharField(max_length=100, help_text='Name/description for this token')
+
+    # Permissions
+    can_read = models.BooleanField(default=True)
+    can_write = models.BooleanField(default=False)
+    can_admin = models.BooleanField(default=False)
+
+    # Validity
+    is_active = models.BooleanField(default=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+
+    # Usage tracking
+    last_used = models.DateTimeField(null=True, blank=True)
+    last_ip = models.GenericIPAddressField(null=True, blank=True)
+    use_count = models.IntegerField(default=0)
+
+    # Timestamps
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.name} ({'Active' if self.is_active else 'Inactive'})"
+
+    @classmethod
+    def generate_token(cls, name, can_read=True, can_write=False, can_admin=False, expires_days=None):
+        """Generate a new access token"""
+        token_str = secrets.token_urlsafe(48)
+        expires_at = None
+        if expires_days:
+            expires_at = timezone.now() + timezone.timedelta(days=expires_days)
+
+        token = cls.objects.create(
+            token=token_str,
+            name=name,
+            can_read=can_read,
+            can_write=can_write,
+            can_admin=can_admin,
+            expires_at=expires_at
+        )
+        return token
+
+    def is_valid(self):
+        """Check if token is valid"""
+        if not self.is_active:
+            return False
+        if self.expires_at and timezone.now() > self.expires_at:
+            return False
+        return True
+
+    def record_use(self, ip_address=None):
+        """Record token usage"""
+        self.last_used = timezone.now()
+        self.use_count += 1
+        if ip_address:
+            self.last_ip = ip_address
+        self.save()
+
+
+# =============================================================================
+# Multi-Device Sync Models
+# =============================================================================
+
+class DeviceGroup(models.Model):
+    """Group multiple devices for bulk management"""
+    name = models.CharField(max_length=100, unique=True)
+    description = models.TextField(blank=True)
+
+    # Group settings
+    is_active = models.BooleanField(default=True)
+
+    # Sync settings - which configs to sync across group
+    sync_rate_plans = models.BooleanField(default=True)
+    sync_wifi_settings = models.BooleanField(default=False)
+    sync_bandwidth_settings = models.BooleanField(default=True)
+    sync_qos_settings = models.BooleanField(default=True)
+    sync_content_filter = models.BooleanField(default=True)
+
+    # Timestamps
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['name']
+
+    def __str__(self):
+        return self.name
+
+
+class LinkedDevice(models.Model):
+    """Represents another PisoWiFi device that can be managed/synced"""
+    device_id = models.CharField(max_length=100, unique=True)
+    device_name = models.CharField(max_length=100)
+    device_token = models.CharField(max_length=128, help_text='Token of the remote device')
+
+    # Connection info
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    api_url = models.URLField(max_length=255, blank=True, help_text='API URL of the device')
+
+    # Status
+    STATUS_CHOICES = [
+        ('online', 'Online'),
+        ('offline', 'Offline'),
+        ('syncing', 'Syncing'),
+        ('error', 'Error'),
+    ]
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='offline')
+    last_seen = models.DateTimeField(null=True, blank=True)
+    last_error = models.TextField(blank=True)
+
+    # Group membership
+    group = models.ForeignKey(DeviceGroup, on_delete=models.SET_NULL, null=True, blank=True, related_name='devices')
+
+    # Device info (synced from remote)
+    wifi_ssid = models.CharField(max_length=32, blank=True)
+    firmware_version = models.CharField(max_length=50, blank=True)
+    total_revenue_today = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    active_sessions = models.IntegerField(default=0)
+    connected_clients = models.IntegerField(default=0)
+
+    # Sync settings
+    is_master = models.BooleanField(default=False, help_text='If true, this device is the master for the group')
+    auto_sync = models.BooleanField(default=True)
+    last_sync = models.DateTimeField(null=True, blank=True)
+
+    # Timestamps
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['device_name']
+
+    def __str__(self):
+        return f"{self.device_name} ({self.status})"
+
+
+class ConfigTemplate(models.Model):
+    """Configuration templates for bulk deployment"""
+    name = models.CharField(max_length=100, unique=True)
+    description = models.TextField(blank=True)
+
+    # Template data
+    config_data = models.JSONField(default=dict, help_text='JSON configuration data')
+
+    # What this template includes
+    includes_wifi = models.BooleanField(default=False)
+    includes_network = models.BooleanField(default=False)
+    includes_rates = models.BooleanField(default=False)
+    includes_qos = models.BooleanField(default=False)
+    includes_content_filter = models.BooleanField(default=False)
+    includes_maintenance = models.BooleanField(default=False)
+
+    # Status
+    is_active = models.BooleanField(default=True)
+
+    # Timestamps
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['name']
+
+    def __str__(self):
+        return self.name
+
+    @classmethod
+    def create_from_current_config(cls, name, description=''):
+        """Create a template from the current device configuration"""
+        config = DeviceConfig.get_config()
+
+        config_data = {
+            'wifi': {
+                'ssid': config.wifi_ssid,
+                'channel': config.wifi_channel,
+                'hidden': config.wifi_hidden,
+            },
+            'network': {
+                'portal_ip': config.portal_ip,
+                'dhcp_start': config.dhcp_start,
+                'dhcp_end': config.dhcp_end,
+            },
+            'operational': {
+                'max_clients': config.max_clients,
+                'bandwidth_limit_mbps': str(config.bandwidth_limit_mbps),
+                'idle_timeout_minutes': config.idle_timeout_minutes,
+            },
+            'qos': {
+                'enabled': config.qos_enabled,
+                'gaming_priority': config.qos_gaming_priority,
+                'video_priority': config.qos_video_priority,
+                'voip_priority': config.qos_voip_priority,
+            },
+            'content_filter': {
+                'enabled': config.content_filter_enabled,
+                'block_adult': config.block_adult_content,
+                'block_gambling': config.block_gambling,
+                'block_social_media': config.block_social_media,
+                'custom_domains': config.custom_blocked_domains,
+            },
+            'maintenance': {
+                'auto_reboot_enabled': config.auto_reboot_enabled,
+                'auto_reboot_time': str(config.auto_reboot_time) if config.auto_reboot_time else None,
+                'operating_hours_enabled': config.operating_hours_enabled,
+                'operating_start_time': str(config.operating_start_time) if config.operating_start_time else None,
+                'operating_end_time': str(config.operating_end_time) if config.operating_end_time else None,
+            },
+            'rate_plans': list(RatePlan.objects.filter(is_active=True).values(
+                'name', 'description', 'price_peso', 'plan_type',
+                'duration_minutes', 'data_limit_mb', 'is_default'
+            ))
+        }
+
+        return cls.objects.create(
+            name=name,
+            description=description,
+            config_data=config_data,
+            includes_wifi=True,
+            includes_network=True,
+            includes_rates=True,
+            includes_qos=True,
+            includes_content_filter=True,
+            includes_maintenance=True
+        )
+
+
+class SyncLog(models.Model):
+    """Log of sync operations between devices"""
+    sync_id = models.UUIDField(default=uuid.uuid4, unique=True)
+
+    # What was synced
+    SYNC_TYPES = [
+        ('config', 'Configuration'),
+        ('rates', 'Rate Plans'),
+        ('stats', 'Statistics'),
+        ('template', 'Template Deployment'),
+        ('full', 'Full Sync'),
+    ]
+    sync_type = models.CharField(max_length=20, choices=SYNC_TYPES)
+
+    # Direction
+    DIRECTIONS = [
+        ('push', 'Push (outgoing)'),
+        ('pull', 'Pull (incoming)'),
+    ]
+    direction = models.CharField(max_length=10, choices=DIRECTIONS)
+
+    # Target/source
+    target_device = models.ForeignKey(LinkedDevice, on_delete=models.SET_NULL, null=True, blank=True)
+    target_group = models.ForeignKey(DeviceGroup, on_delete=models.SET_NULL, null=True, blank=True)
+
+    # Status
+    STATUS_CHOICES = [
+        ('pending', 'Pending'),
+        ('in_progress', 'In Progress'),
+        ('completed', 'Completed'),
+        ('partial', 'Partially Completed'),
+        ('failed', 'Failed'),
+    ]
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
+
+    # Results
+    items_synced = models.IntegerField(default=0)
+    items_failed = models.IntegerField(default=0)
+    error_message = models.TextField(blank=True)
+    details = models.JSONField(default=dict, blank=True)
+
+    # Timestamps
+    created_at = models.DateTimeField(auto_now_add=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name = 'Sync Log'
+        verbose_name_plural = 'Sync Logs'
+
+    def __str__(self):
+        return f"{self.sync_type} - {self.status} ({self.created_at})"

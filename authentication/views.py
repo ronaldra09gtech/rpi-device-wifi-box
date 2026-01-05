@@ -257,7 +257,11 @@ class EmailRequest(generics.GenericAPIView):
 class UserData(APIView):
     permission_classes = (IsAuthenticated,)
     def get(self, request, format=None):
-        profile = UserProfile.objects.get(created_by=self.request.user)
+        # Get or create profile to handle users without profiles (like superusers)
+        profile, created = UserProfile.objects.get_or_create(
+            created_by=self.request.user,
+            defaults={'is_verified': True}
+        )
         serializer = UserProfileSerializer(profile, many=False)
         return Response(serializer.data)
 

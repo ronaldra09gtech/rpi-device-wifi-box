@@ -12,10 +12,8 @@ import gAuth from 'vue3-google-auth';
 // for each client)
 export let BackendURL
 if (process.env.NODE_ENV == 'production') {
-  BackendURL = 'https://pitad.ph'
-  // BackendURL IP = 'http://95.111.199.101:8000'
-  // Test for local Prod
-  // BackendURL = 'http://127.0.0.1:8000'
+  // Use relative URL in production (same origin)
+  BackendURL = ''
 } else {
   BackendURL = 'http://127.0.0.1:8000'
 }

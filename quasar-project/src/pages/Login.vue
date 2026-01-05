@@ -1,275 +1,177 @@
 <template>
+  <q-page class="login-page flex flex-center">
+    <div class="login-container">
+      <!-- Logo/Header -->
+      <div class="text-center q-mb-lg">
+        <q-avatar size="80px" color="primary" text-color="white" class="q-mb-md">
+          <q-icon name="wifi" size="48px" />
+        </q-avatar>
+        <h1 class="text-h5 text-weight-bold text-grey-9 q-mb-xs">PisoWiFi Admin</h1>
+        <p class="text-body2 text-grey-6 q-mb-none">Sign in to manage your device</p>
+      </div>
 
-  <q-page class="
-      bg-primary
-      window-height window-width
-      row
-      justify-center
-      items-center
-      bg-image
-    ">
-    <div class="column ">
-      <div class="row ">
-        <q-card bordered class="q-pa-xl shadow-1 container-box">
-          <q-form @submit.prevent="onSubmit" class="q-gutter-sm container-login">
-            <div class="text-center">
-              <!--              <a href="/">-->
-              <!--                <img src="../assets/login/logo.png" height="180" alt="logo">-->
-              <!--              </a>-->
+      <!-- Login Card -->
+      <q-card class="login-card" flat bordered>
+        <q-card-section>
+          <q-form @submit.prevent="onSubmit" class="q-gutter-md">
+            <q-input
+              v-model="login.username"
+              label="Username"
+              outlined
+              dense
+              :rules="[val => !!val || 'Username is required']"
+            >
+              <template v-slot:prepend>
+                <q-icon name="person" color="grey-6" />
+              </template>
+            </q-input>
 
-              <p class="items-center">Sign In to your account</p>
-            </div>
+            <q-input
+              v-model="login.password"
+              :type="showPassword ? 'text' : 'password'"
+              label="Password"
+              outlined
+              dense
+              :rules="[val => !!val || 'Password is required']"
+            >
+              <template v-slot:prepend>
+                <q-icon name="lock" color="grey-6" />
+              </template>
+              <template v-slot:append>
+                <q-icon
+                  :name="showPassword ? 'visibility_off' : 'visibility'"
+                  class="cursor-pointer"
+                  color="grey-6"
+                  @click="showPassword = !showPassword"
+                />
+              </template>
+            </q-input>
 
+            <q-checkbox
+              v-model="remember"
+              label="Remember me"
+              color="primary"
+              dense
+              class="text-grey-7"
+            />
 
-            <q-card-section>
-              <q-input required square filled v-model="login.username" type="text" label="Username"
-                       :rules="[$rules.required('Username is required')]"/>
-              <q-input required square filled v-model="login.password" type="password" label="Password"
-                       :rules="[$rules.required('Password is required')]"/>
-              <q-checkbox v-model="remember" label="Remember me"/>
-
-            </q-card-section>
-            <q-card-actions class="q-px-xl">
-              <q-btn type="submit" unelevated rounded color="light-blue-7" size="lg" class="full-width" label="Login"/>
-            </q-card-actions>
-            <q-card-section class="text-center q-pa-none">
-              <a href="javascript:void(0)" @click="this.$router.push('/forgot-password')"
-                 class="text-right f-w-600">Forget Password?</a>
-              <!--              <p class="text-grey-6">Not registered? <a  href="javascript:void(0)" @click="this.$router.push('/sign-up')">Create an Account</a></p>-->
-            </q-card-section>
-            <div class="separator">or</div>
-            <q-card-actions class="q-px-xl">
-              <q-btn outline rounded color="light-blue-7" size="md" class="full-width" @click="glogin">
-                <q-icon left size="1.5em" name="fa-solid fa-brands fa-google"/>
-                <div>Sign in with Google</div>
-              </q-btn>
-              <!--              <GoogleLogin-->
-              <!--                :callback="callback"-->
-              <!--                outline-->
-              <!--                color="light-blue-7"-->
-              <!--                size="md"-->
-              <!--                class="full-width"-->
-              <!--              />-->
-
-              <!--              <GoogleLogin :callback="callback" ></GoogleLogin>-->
-            </q-card-actions>
-            <q-card-section class="text-center q-pa-none text-weight-medium">
-              <p class="text-grey-6">Not registered? <a href="javascript:void(0)"
-                                                        @click="this.$router.push('/sign-up')">Create an Account</a></p>
-            </q-card-section>
+            <q-btn
+              type="submit"
+              color="primary"
+              label="Sign In"
+              class="full-width"
+              size="lg"
+              :loading="loading"
+              no-caps
+            />
           </q-form>
-        </q-card>
+        </q-card-section>
+      </q-card>
+
+      <!-- Footer -->
+      <div class="text-center q-mt-lg">
+        <p class="text-caption text-grey-5 q-mb-none">
+          PisoWiFi Admin Dashboard v1.0.0
+        </p>
       </div>
     </div>
   </q-page>
-
 </template>
 
 <script>
-import {Cookies, useQuasar} from 'quasar'
-import {mapActions, mapGetters} from 'vuex'
-import {ref} from "vue";
-import axios from 'axios'
-import {
-  googleSdkLoaded,
-  googleOneTap,
-  googleLogout,
-  decodeCredential,
-  googleAuthCodeLogin,
-  googleTokenLogin,
-  CallbackTypes
-} from "vue3-google-login"
-import {api} from "boot/axios";
-
-// const callback = async (response) => {
-//   // This callback will be triggered when the user selects or login to
-//   // his Google account from the popup
-//   // console.log("Handle the response", response)
-//   console.log("Handle the response", response)
-//   const userData = decodeCredential(response.credential)
-//   console.log("Handle the userData", userData)
-//   // return response
-// }
-
-// const gauthlogin = () => {
-//   // googleTokenLogin().then((response) => {
-//   //   console.log("Handle the response", response)
-//   // })
-//
-//   // googleSdkLoaded((google) => {
-//   //   google.accounts.oauth2.initCodeClient({
-//   //     client_id: '587303713609-m9mpmgufra1l7m3qfa1dffa58ni1ub40.apps.googleusercontent.com',
-//   //     scope: 'email profile https://www.googleapis.com/auth/userinfo.email',
-//   //     callback: (response) => {
-//   //       console.log("Handle the response", response)
-//   //     }
-//   //   }).requestCode()
-//   // })
-//
-//   googleTokenLogin().then((response) => {
-//     console.log("Handle the response", response)
-//   })
-// }
-
-// const gauthlogin = () => {
-//   googleTokenLogin().then(async (response) => {
-//     await api.post('auth/google/', response)
-//       .then(response => {
-//         if (response.status === 200) {
-//           this.$q.loading.show()
-//           const toPath = this.$route.query.to || '/dashboard'
-//           this.$q.loading.hide()
-//           this.$router.push(toPath)
-//         } else {
-//           this.$q.notify({
-//             type: 'negative',
-//             message: response.data.detail
-//           })
-//         }
-//       })
-//       .catch(error => {
-//         this.$q.notify({
-//           type: 'negative',
-//           message: 'Please try again later'
-//         })
-//       })
-//     // async function verifyToken(token) {
-//     //   await axios.get(`https://www.googleapis.com/oauth2/v3/userinfo`, {
-//     //     headers: {
-//     //       Authorization: `Bearer ${token}`
-//     //     }
-//     //   })
-//     //     .then(response => {
-//     //       console.log(response.data)
-//     //     })
-//     //     .catch(error => {
-//     //       console.log(error)
-//     //     })
-//     // }
-//     // verifyToken(response.access_token)
-//   })
-// }
+import { ref } from 'vue'
+import { Cookies } from 'quasar'
+import { mapActions, mapGetters } from 'vuex'
 
 export default {
-  name: "Login",
+  name: 'LoginPage',
+
   data() {
     return {
-      remember: ref(false),
       login: {
         username: '',
         password: ''
       },
+      remember: false,
+      showPassword: false,
+      loading: false
     }
   },
+
+  computed: {
+    ...mapGetters('auth', ['isAuthenticated'])
+  },
+
   methods: {
     ...mapActions('auth', ['doLogin']),
-    ...mapActions('auth', ['doGLogin']),
-    async onSubmit() {
-      try {
-        this.$q.loading.show()
-        await this.doLogin(this.login)
-        const toPath = this.$route.query.to || '/dashboard'
-        this.$q.loading.hide()
 
-        if (this.remember === true) {
-          var expireIn = new Date(new Date().getTime() + 30 * 86400000);
+    async onSubmit() {
+      this.loading = true
+      try {
+        await this.doLogin(this.login)
+
+        // Save credentials if remember me is checked
+        if (this.remember) {
+          const expireIn = new Date(new Date().getTime() + 30 * 86400000)
           Cookies.set('credential', {
-              'user': window.btoa(this.login.username),
-              'pass': window.btoa(this.login.password)
-            },
-            {expires: expireIn})
+            user: window.btoa(this.login.username),
+            pass: window.btoa(this.login.password)
+          }, { expires: expireIn })
+        } else {
+          Cookies.remove('credential')
         }
+
+        const toPath = this.$route.query.to || '/dashboard'
         this.$router.push(toPath)
       } catch (err) {
-        this.$q.loading.hide()
-        if (err.response.data.detail) {
-          this.$q.notify({
-            type: 'negative',
-            message: err.response.data.detail
-          })
-        }
+        const message = err.response?.data?.detail || 'Invalid username or password'
+        this.$q.notify({
+          type: 'negative',
+          message: message,
+          icon: 'error'
+        })
+      } finally {
+        this.loading = false
       }
-    },
-
-    glogout() {
-      console.log(googleLogout())
-    },
-    glogin() {
-      googleTokenLogin().then(async (response) => {
-        await api.post('auth/google/', response)
-          .then(async response => {
-            if (response.status === 200) {
-              await this.doGLogin(response)
-              this.$q.loading.show()
-              const toPath = this.$route.query.to || '/dashboard'
-              this.$q.loading.hide()
-              this.$router.push(toPath)
-
-            } else {
-              this.$q.notify({
-                type: 'negative',
-                message: response.data.detail
-              })
-            }
-          })
-          .catch(error => {
-            this.$q.notify({
-              type: 'negative',
-              message: 'Please try again later'
-            })
-          })
-      })
-    },
+    }
   },
-  computed: {
-    ...mapGetters('auth', ['isAuthenticated']),
 
-  },
   created() {
-    const token = localStorage.getItem('token')
-    if (token) {
+    // Redirect if already authenticated
+    if (this.isAuthenticated) {
       this.$router.push('/dashboard')
+      return
     }
 
+    // Load saved credentials
     const cred = Cookies.get('credential')
     if (cred) {
       this.login.username = window.atob(cred.user)
       this.login.password = window.atob(cred.pass)
+      this.remember = true
     }
-  },
-  mounted() {
-    // googleOneTap()
-    //   .then((response) => {
-    //     // This promise is resolved when user selects an account from the the One Tap prompt
-    //     console.log("Handle the response", response)
-    //   })
-    //   .catch((error) => {
-    //     console.log("Handle the error", error)
-    //   })
-    const $this = this
   }
 }
 </script>
 
-<style>
-g-sign-in-button {
-  /* This is where you control how the button looks. Be creative! */
-  display: inline-block;
-  padding: 4px 8px;
-  border-radius: 3px;
-  background-color: #3c82f7;
-  color: #fff;
-  box-shadow: 0 3px 0 #0f69ff;
+<style lang="scss" scoped>
+.login-page {
+  min-height: 100vh;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
 }
 
-google-signin-button {
-  color: white;
-  background-color: red;
-  height: 50px;
-  font-size: 16px;
-  border-radius: 10px;
-  padding: 10px 20px 25px 20px;
-  box-shadow: 0 4px 8px 0 rgba(0, 0, 0, 0.2), 0 6px 20px 0 rgba(0, 0, 0, 0.19);
+.login-container {
+  width: 100%;
+  max-width: 400px;
+  padding: 20px;
+}
+
+.login-card {
+  border-radius: 16px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.15);
+}
+
+.q-avatar {
+  box-shadow: 0 4px 20px rgba(102, 126, 234, 0.4);
 }
 </style>
-

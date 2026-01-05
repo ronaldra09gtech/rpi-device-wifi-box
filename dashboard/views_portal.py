@@ -12,8 +12,9 @@ from django.shortcuts import render, redirect
 from django.http import HttpResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.utils.decorators import method_decorator
+from django.utils import timezone
 
-from .models import WiFiSession, RatePlan, Voucher, Transaction, ConnectedClient
+from .models import WiFiSession, RatePlan, Voucher, Transaction, ConnectedClient, DeviceConfig
 from .serializers import RatePlanSerializer, WiFiSessionSerializer
 from .services.captive_portal import get_portal_service
 
@@ -33,21 +34,55 @@ class PortalStatusView(APIView):
             if client:
                 mac_address = client.mac_address
 
+        # Get device config
+        config = DeviceConfig.get_config()
+        device_config = {
+            'businessName': config.business_name or 'Piso WiFi',
+            'ssid': config.wifi_ssid or 'PisoWiFi_Vendo',
+            'ownerName': config.owner_name or '',
+            'contact': config.owner_contact or ''
+        }
+
         if not mac_address:
             return Response({
                 'authorized': False,
+                'mac_address': None,
                 'error': 'Could not determine client MAC address',
                 'rate_plans': RatePlanSerializer(
-                    RatePlan.objects.filter(is_active=True), many=True
-                ).data
+                    RatePlan.objects.filter(is_active=True).order_by('price_peso'), many=True
+                ).data,
+                'device_config': device_config
             })
 
         portal_service = get_portal_service()
         client_status = portal_service.get_client_status(mac_address)
+        client_status['mac_address'] = mac_address
+        client_status['device_config'] = device_config
+
+        # Get active or paused session details
+        if client_status['authorized']:
+            session = WiFiSession.objects.filter(
+                mac_address=mac_address,
+                status__in=['active', 'paused']
+            ).first()
+            if session:
+                remaining_seconds = session.get_time_remaining()
+
+                client_status['session'] = {
+                    'id': str(session.session_id),
+                    'status': session.status,
+                    'is_paused': session.status == 'paused',
+                    'time_remaining_seconds': remaining_seconds,
+                    'data_used_bytes': session.data_used_bytes or 0,
+                    'data_limit_bytes': (session.rate_plan.data_limit_mb * 1024 * 1024) if session.rate_plan and session.rate_plan.data_limit_mb else 0,
+                    'rate_plan': RatePlanSerializer(session.rate_plan).data if session.rate_plan else None,
+                    'paused_at': session.paused_at.isoformat() if session.paused_at else None,
+                    'total_paused_seconds': session.total_paused_seconds
+                }
 
         if not client_status['authorized']:
             client_status['rate_plans'] = RatePlanSerializer(
-                RatePlan.objects.filter(is_active=True), many=True
+                RatePlan.objects.filter(is_active=True).order_by('price_peso'), many=True
             ).data
 
         return Response(client_status)
@@ -255,3 +290,91 @@ def captive_check_windows(request):
         return HttpResponse('Microsoft Connect Test', content_type='text/plain')
 
     return redirect('/portal/')
+
+
+@method_decorator(csrf_exempt, name='dispatch')
+class PortalPauseSessionView(APIView):
+    """Pause an active session"""
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        mac_address = request.data.get('mac_address', '').upper().strip()
+
+        if not mac_address:
+            return Response({
+                'success': False,
+                'error': 'MAC address is required'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Find active session
+        session = WiFiSession.objects.filter(
+            mac_address=mac_address,
+            status='active'
+        ).first()
+
+        if not session:
+            return Response({
+                'success': False,
+                'error': 'No active session found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+        # Pause the session
+        if session.pause():
+            # Block internet access while paused
+            portal_service = get_portal_service()
+            portal_service.deauthorize_client(mac_address)
+
+            return Response({
+                'success': True,
+                'message': 'Session paused. Your remaining time is saved.',
+                'time_remaining_seconds': session.get_time_remaining()
+            })
+        else:
+            return Response({
+                'success': False,
+                'error': 'Could not pause session'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+
+@method_decorator(csrf_exempt, name='dispatch')
+class PortalResumeSessionView(APIView):
+    """Resume a paused session"""
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        mac_address = request.data.get('mac_address', '').upper().strip()
+
+        if not mac_address:
+            return Response({
+                'success': False,
+                'error': 'MAC address is required'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Find paused session
+        session = WiFiSession.objects.filter(
+            mac_address=mac_address,
+            status='paused'
+        ).first()
+
+        if not session:
+            return Response({
+                'success': False,
+                'error': 'No paused session found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+        # Resume the session
+        if session.resume():
+            # Re-authorize internet access
+            portal_service = get_portal_service()
+            portal_service.authorize_client(mac_address)
+
+            return Response({
+                'success': True,
+                'message': 'Session resumed!',
+                'time_remaining_seconds': session.get_time_remaining()
+            })
+        else:
+            return Response({
+                'success': False,
+                'error': 'Could not resume session'
+            }, status=status.HTTP_400_BAD_REQUEST)

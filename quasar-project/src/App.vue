@@ -1,19 +1,27 @@
 <template>
-  <router-view />
+  <router-view v-if="initialized" />
+  <div v-else class="flex flex-center" style="min-height: 100vh;">
+    <q-spinner color="primary" size="48px" />
+  </div>
 </template>
 
 <script>
-import { defineComponent } from 'vue'
+import { defineComponent, ref } from 'vue'
 
 export default defineComponent({
   name: 'App',
-  beforeCreate () {
+  setup() {
+    const initialized = ref(false)
+    return { initialized }
+  },
+  async created() {
     try {
-      this.$store.dispatch('auth/init')
-    }catch (err){
-      this.$router.push('/login')
+      await this.$store.dispatch('auth/init')
+    } catch (err) {
+      console.error('Auth init error:', err)
+    } finally {
+      this.initialized = true
     }
-
   }
 })
 </script>

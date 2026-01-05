@@ -77,6 +77,50 @@ rsn_pairwise=CCMP
         except Exception as e:
             return Response({'status': 'error', 'message': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
+    @action(detail=True, methods=['post'])
+    def restart_services(self, request, pk=None):
+        """Restart all PisoWiFi services"""
+        try:
+            from dashboard.services.maintenance import get_maintenance_service
+            maintenance = get_maintenance_service()
+            results = maintenance.restart_services()
+            return Response({'status': 'success', 'services': results})
+        except Exception as e:
+            return Response({'status': 'error', 'message': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    @action(detail=True, methods=['post'])
+    def reboot(self, request, pk=None):
+        """Reboot the device"""
+        try:
+            from dashboard.services.maintenance import get_maintenance_service
+            maintenance = get_maintenance_service()
+            maintenance.reboot_now()
+            return Response({'status': 'success', 'message': 'Device is rebooting'})
+        except Exception as e:
+            return Response({'status': 'error', 'message': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    @action(detail=True, methods=['post'])
+    def shutdown(self, request, pk=None):
+        """Shutdown the device"""
+        try:
+            from dashboard.services.maintenance import get_maintenance_service
+            maintenance = get_maintenance_service()
+            maintenance.shutdown_now()
+            return Response({'status': 'success', 'message': 'Device is shutting down'})
+        except Exception as e:
+            return Response({'status': 'error', 'message': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    @action(detail=True, methods=['get'])
+    def system_status(self, request, pk=None):
+        """Get system status (uptime, memory, temperature)"""
+        try:
+            from dashboard.services.maintenance import get_maintenance_service
+            maintenance = get_maintenance_service()
+            status_data = maintenance.get_system_status()
+            return Response(status_data)
+        except Exception as e:
+            return Response({'error': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
 
 class RatePlanViewSet(viewsets.ModelViewSet):
     """API endpoint for rate plans"""

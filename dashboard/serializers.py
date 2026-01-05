@@ -207,3 +207,166 @@ class ClientAuthResponseSerializer(serializers.Serializer):
     time_remaining_seconds = serializers.IntegerField(required=False)
     data_remaining_bytes = serializers.IntegerField(required=False)
     redirect_url = serializers.CharField(required=False)
+
+
+# =============================================================================
+# Remote Management Serializers
+# =============================================================================
+
+from .models import (
+    RemoteManagementConfig, RemoteCommand, RemoteAccessToken,
+    DeviceGroup, LinkedDevice, ConfigTemplate, SyncLog
+)
+
+
+class RemoteManagementConfigSerializer(serializers.ModelSerializer):
+    device_token_preview = serializers.SerializerMethodField()
+
+    class Meta:
+        model = RemoteManagementConfig
+        fields = '__all__'
+        read_only_fields = ['created_at', 'updated_at', 'device_token', 'is_registered', 'registered_at',
+                          'last_heartbeat', 'last_heartbeat_status', 'last_sync']
+        extra_kwargs = {
+            'api_key': {'write_only': True}
+        }
+
+    def get_device_token_preview(self, obj):
+        if obj.device_token:
+            return obj.device_token[:16] + '...'
+        return None
+
+
+class RemoteCommandSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = RemoteCommand
+        fields = '__all__'
+        read_only_fields = ['command_id', 'created_at', 'executed_at', 'completed_at', 'result', 'error_message']
+
+
+class RemoteAccessTokenSerializer(serializers.ModelSerializer):
+    token_preview = serializers.SerializerMethodField()
+
+    class Meta:
+        model = RemoteAccessToken
+        fields = '__all__'
+        read_only_fields = ['token', 'created_at', 'last_used', 'last_ip', 'use_count']
+
+    def get_token_preview(self, obj):
+        if obj.token:
+            return obj.token[:16] + '...'
+        return None
+
+
+class RemoteAccessTokenCreateSerializer(serializers.Serializer):
+    """Serializer for creating new access tokens"""
+    name = serializers.CharField(max_length=100)
+    can_read = serializers.BooleanField(default=True)
+    can_write = serializers.BooleanField(default=False)
+    can_admin = serializers.BooleanField(default=False)
+    expires_days = serializers.IntegerField(min_value=1, max_value=365, required=False)
+
+
+class RemoteAccessTokenFullSerializer(serializers.ModelSerializer):
+    """Serializer that shows the full token (only for creation response)"""
+    class Meta:
+        model = RemoteAccessToken
+        fields = '__all__'
+        read_only_fields = ['created_at', 'last_used', 'last_ip', 'use_count']
+
+
+# =============================================================================
+# Multi-Device Sync Serializers
+# =============================================================================
+
+class DeviceGroupSerializer(serializers.ModelSerializer):
+    device_count = serializers.SerializerMethodField()
+    online_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = DeviceGroup
+        fields = '__all__'
+        read_only_fields = ['created_at', 'updated_at']
+
+    def get_device_count(self, obj):
+        return obj.devices.count()
+
+    def get_online_count(self, obj):
+        return obj.devices.filter(status='online').count()
+
+
+class LinkedDeviceSerializer(serializers.ModelSerializer):
+    group_name = serializers.CharField(source='group.name', read_only=True)
+    token_preview = serializers.SerializerMethodField()
+
+    class Meta:
+        model = LinkedDevice
+        fields = '__all__'
+        read_only_fields = ['created_at', 'updated_at', 'last_seen', 'status', 'last_error',
+                          'wifi_ssid', 'firmware_version', 'total_revenue_today',
+                          'active_sessions', 'connected_clients', 'last_sync']
+        extra_kwargs = {
+            'device_token': {'write_only': True}
+        }
+
+    def get_token_preview(self, obj):
+        if obj.device_token:
+            return obj.device_token[:16] + '...'
+        return None
+
+
+class LinkedDeviceCreateSerializer(serializers.Serializer):
+    """Serializer for adding a linked device"""
+    device_id = serializers.CharField(max_length=100)
+    device_name = serializers.CharField(max_length=100)
+    device_token = serializers.CharField(max_length=128)
+    api_url = serializers.URLField()
+    ip_address = serializers.IPAddressField(required=False)
+    group_id = serializers.IntegerField(required=False)
+
+
+class ConfigTemplateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ConfigTemplate
+        fields = '__all__'
+        read_only_fields = ['created_at', 'updated_at']
+
+
+class ConfigTemplateCreateSerializer(serializers.Serializer):
+    """Serializer for creating a template from current config"""
+    name = serializers.CharField(max_length=100)
+    description = serializers.CharField(required=False, allow_blank=True)
+
+
+class SyncLogSerializer(serializers.ModelSerializer):
+    target_device_name = serializers.CharField(source='target_device.device_name', read_only=True)
+    target_group_name = serializers.CharField(source='target_group.name', read_only=True)
+
+    class Meta:
+        model = SyncLog
+        fields = '__all__'
+        read_only_fields = ['sync_id', 'created_at', 'completed_at', 'items_synced', 'items_failed', 'error_message', 'details']
+
+
+class SyncRequestSerializer(serializers.Serializer):
+    """Serializer for sync operations"""
+    device_ids = serializers.ListField(
+        child=serializers.CharField(),
+        required=False
+    )
+    group_id = serializers.IntegerField(required=False)
+    template_id = serializers.IntegerField(required=False)
+    sync_type = serializers.ChoiceField(
+        choices=['config', 'rates', 'full'],
+        default='config'
+    )
+
+
+class AggregatedStatsSerializer(serializers.Serializer):
+    """Serializer for aggregated statistics"""
+    total_devices = serializers.IntegerField()
+    online_devices = serializers.IntegerField()
+    total_active_sessions = serializers.IntegerField()
+    total_connected_clients = serializers.IntegerField()
+    total_revenue_today = serializers.DecimalField(max_digits=10, decimal_places=2)
+    devices = serializers.ListField(child=serializers.DictField())

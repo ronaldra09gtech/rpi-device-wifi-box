@@ -1,0 +1,562 @@
+<template>
+  <q-page class="portal-page">
+    <div class="portal-container">
+      <!-- Header with WiFi Icon and Branding -->
+      <div class="portal-header text-center q-mb-lg">
+        <q-icon name="wifi" size="64px" color="white" class="q-mb-sm" />
+        <h1 class="text-h4 text-white text-weight-bold q-mb-none">
+          {{ deviceConfig.businessName || 'Piso WiFi' }}
+        </h1>
+        <p class="text-white text-subtitle1 q-mb-none" style="opacity: 0.8;">
+          {{ deviceConfig.ssid || 'PisoWiFi_Vendo' }}
+        </p>
+      </div>
+
+      <!-- Session Active Card -->
+      <q-card v-if="session.active || session.paused" class="portal-card session-card q-mb-lg" flat>
+        <q-card-section class="text-center">
+          <q-icon
+            :name="session.paused ? 'pause_circle' : 'check_circle'"
+            size="48px"
+            :color="session.paused ? 'warning' : 'positive'"
+            class="q-mb-sm"
+          />
+          <div class="text-h6" :class="session.paused ? 'text-warning' : 'text-positive'">
+            {{ session.paused ? 'Session Paused' : 'Connected' }}
+          </div>
+
+          <div class="session-timer q-my-md" :class="{ 'paused': session.paused }">
+            <div class="text-h3 text-weight-bold" :class="session.paused ? 'text-warning' : 'text-primary'">
+              {{ formatTime(session.remainingTime) }}
+            </div>
+            <div class="text-caption text-grey-7">
+              {{ session.paused ? 'Time Saved' : 'Time Remaining' }}
+            </div>
+          </div>
+
+          <div v-if="session.dataLimit" class="data-usage q-mb-md">
+            <q-linear-progress
+              :value="session.dataUsedPercent"
+              size="8px"
+              rounded
+              color="primary"
+              class="q-mb-xs"
+            />
+            <div class="text-caption text-grey-7">
+              {{ formatData(session.dataUsed) }} / {{ formatData(session.dataLimit) }} used
+            </div>
+          </div>
+
+          <!-- Pause/Resume and Disconnect buttons -->
+          <div class="row q-col-gutter-sm q-mb-sm">
+            <div class="col-6">
+              <q-btn
+                v-if="!session.paused"
+                color="warning"
+                label="Pause"
+                icon="pause"
+                @click="pauseSession"
+                :loading="pauseLoading"
+                class="full-width"
+              />
+              <q-btn
+                v-else
+                color="positive"
+                label="Resume"
+                icon="play_arrow"
+                @click="resumeSession"
+                :loading="pauseLoading"
+                class="full-width"
+              />
+            </div>
+            <div class="col-6">
+              <q-btn
+                color="negative"
+                label="End"
+                icon="power_settings_new"
+                @click="disconnect"
+                :loading="loading"
+                class="full-width"
+              />
+            </div>
+          </div>
+
+          <div v-if="session.paused" class="text-caption text-grey-6 q-mt-sm">
+            Your time is saved. Resume when ready to continue.
+          </div>
+        </q-card-section>
+      </q-card>
+
+      <!-- Main Portal Card (Not Connected) -->
+      <q-card v-else class="portal-card q-mb-lg" flat>
+        <q-tabs
+          v-model="tab"
+          dense
+          class="text-grey-7"
+          active-color="primary"
+          indicator-color="primary"
+          align="justify"
+        >
+          <q-tab name="coin" icon="monetization_on" label="Insert Coin" />
+          <q-tab name="voucher" icon="confirmation_number" label="Voucher" />
+        </q-tabs>
+
+        <q-separator />
+
+        <q-tab-panels v-model="tab" animated>
+          <!-- Coin Insert Tab -->
+          <q-tab-panel name="coin" class="q-pa-md">
+            <div class="text-center q-mb-md">
+              <q-icon name="monetization_on" size="48px" color="amber-8" />
+              <div class="text-h6 q-mt-sm">Insert Coin to Connect</div>
+              <p class="text-grey-7 q-mb-none">
+                Insert coins into the slot below
+              </p>
+            </div>
+
+            <!-- Coin Status Indicator -->
+            <div class="coin-indicator text-center q-pa-md q-mb-md">
+              <q-icon
+                :name="coinInserted ? 'check_circle' : 'radio_button_unchecked'"
+                :color="coinInserted ? 'positive' : 'grey-5'"
+                size="32px"
+              />
+              <div class="text-subtitle2 q-mt-xs">
+                {{ coinInserted ? 'Coin Detected!' : 'Waiting for coin...' }}
+              </div>
+              <div v-if="coinAmount > 0" class="text-h5 text-positive q-mt-sm">
+                ₱{{ coinAmount.toFixed(2) }}
+              </div>
+            </div>
+
+            <!-- Rate Plans -->
+            <div class="text-subtitle2 text-grey-7 q-mb-sm">Available Rates:</div>
+            <div class="rate-plans">
+              <div
+                v-for="plan in ratePlans"
+                :key="plan.id"
+                class="rate-plan-item q-pa-sm q-mb-xs"
+              >
+                <div class="row items-center">
+                  <div class="col">
+                    <div class="text-weight-medium">₱{{ plan.price_peso }}</div>
+                  </div>
+                  <div class="col text-right">
+                    <span v-if="plan.plan_type === 'time'">
+                      {{ plan.duration_minutes }} min
+                    </span>
+                    <span v-else-if="plan.plan_type === 'data'">
+                      {{ plan.data_limit_mb }} MB
+                    </span>
+                    <span v-else>Unlimited</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </q-tab-panel>
+
+          <!-- Voucher Tab -->
+          <q-tab-panel name="voucher" class="q-pa-md">
+            <div class="text-center q-mb-md">
+              <q-icon name="confirmation_number" size="48px" color="primary" />
+              <div class="text-h6 q-mt-sm">Redeem Voucher</div>
+              <p class="text-grey-7 q-mb-none">
+                Enter your voucher code below
+              </p>
+            </div>
+
+            <q-input
+              v-model="voucherCode"
+              label="Voucher Code"
+              outlined
+              dense
+              class="q-mb-md"
+              :error="!!voucherError"
+              :error-message="voucherError"
+              @keyup.enter="redeemVoucher"
+            >
+              <template v-slot:prepend>
+                <q-icon name="vpn_key" />
+              </template>
+            </q-input>
+
+            <q-btn
+              color="primary"
+              label="Connect"
+              icon="wifi"
+              @click="redeemVoucher"
+              :loading="loading"
+              :disable="!voucherCode"
+              class="full-width"
+            />
+          </q-tab-panel>
+        </q-tab-panels>
+      </q-card>
+
+      <!-- Info Footer -->
+      <div class="portal-footer text-center">
+        <p class="text-white text-caption" style="opacity: 0.7;">
+          {{ deviceConfig.ownerName || 'Piso WiFi Vendo' }}
+        </p>
+        <p class="text-white text-caption q-mb-none" style="opacity: 0.5;">
+          {{ deviceConfig.contact || '' }}
+        </p>
+      </div>
+    </div>
+
+    <!-- Success Dialog -->
+    <q-dialog v-model="showSuccess" persistent>
+      <q-card class="text-center" style="min-width: 280px;">
+        <q-card-section class="q-pt-lg">
+          <q-icon name="check_circle" size="64px" color="positive" />
+          <div class="text-h6 q-mt-md">Connected!</div>
+          <p class="text-grey-7">
+            You now have internet access for {{ successMessage }}
+          </p>
+        </q-card-section>
+        <q-card-actions align="center" class="q-pb-lg">
+          <q-btn
+            color="primary"
+            label="OK"
+            @click="showSuccess = false; checkStatus()"
+            v-close-popup
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+  </q-page>
+</template>
+
+<script>
+import { ref, reactive, onMounted, onUnmounted } from 'vue'
+import { api } from 'boot/axios'
+
+export default {
+  name: 'PortalPage',
+
+  setup() {
+    const tab = ref('coin')
+    const loading = ref(false)
+    const pauseLoading = ref(false)
+    const voucherCode = ref('')
+    const voucherError = ref('')
+    const coinInserted = ref(false)
+    const coinAmount = ref(0)
+    const showSuccess = ref(false)
+    const successMessage = ref('')
+    const macAddress = ref('')
+    let statusInterval = null
+    let coinPollInterval = null
+
+    const deviceConfig = reactive({
+      businessName: 'Piso WiFi',
+      ssid: 'PisoWiFi_Vendo',
+      ownerName: '',
+      contact: ''
+    })
+
+    const session = reactive({
+      active: false,
+      paused: false,
+      remainingTime: 0,
+      dataUsed: 0,
+      dataLimit: 0,
+      dataUsedPercent: 0
+    })
+
+    const ratePlans = ref([])
+
+    // Get MAC address from local storage or generate placeholder
+    const getMacAddress = () => {
+      let mac = localStorage.getItem('device_mac')
+      if (!mac) {
+        // In production, this would come from the backend based on IP
+        mac = 'AUTO'
+      }
+      return mac
+    }
+
+    const checkStatus = async () => {
+      try {
+        const response = await api.get('/api/dashboard/portal/status/')
+        const data = response.data
+
+        if (data.mac_address) {
+          macAddress.value = data.mac_address
+          localStorage.setItem('device_mac', data.mac_address)
+        }
+
+        if (data.authorized && data.session) {
+          session.active = data.session.status === 'active'
+          session.paused = data.session.is_paused || data.session.status === 'paused'
+          session.remainingTime = data.session.time_remaining_seconds || 0
+          session.dataUsed = data.session.data_used_bytes || 0
+          session.dataLimit = data.session.data_limit_bytes || 0
+          if (session.dataLimit > 0) {
+            session.dataUsedPercent = session.dataUsed / session.dataLimit
+          }
+        } else {
+          session.active = false
+          session.paused = false
+          if (data.rate_plans) {
+            ratePlans.value = data.rate_plans
+          }
+        }
+
+        if (data.device_config) {
+          Object.assign(deviceConfig, data.device_config)
+        }
+      } catch (error) {
+        console.error('Error checking status:', error)
+      }
+    }
+
+    const redeemVoucher = async () => {
+      if (!voucherCode.value) return
+
+      loading.value = true
+      voucherError.value = ''
+
+      try {
+        const mac = macAddress.value || getMacAddress()
+        const response = await api.post('/api/dashboard/portal/redeem/', {
+          code: voucherCode.value.toUpperCase(),
+          mac_address: mac
+        })
+
+        if (response.data.success) {
+          const plan = response.data.session?.rate_plan
+          successMessage.value = plan
+            ? `${plan.duration_minutes} minutes`
+            : 'your session'
+          showSuccess.value = true
+          voucherCode.value = ''
+        } else {
+          voucherError.value = response.data.error || 'Failed to redeem voucher'
+        }
+      } catch (error) {
+        voucherError.value = error.response?.data?.error || 'Invalid voucher code'
+      } finally {
+        loading.value = false
+      }
+    }
+
+    const disconnect = async () => {
+      loading.value = true
+
+      try {
+        const mac = macAddress.value || getMacAddress()
+        await api.post('/api/dashboard/portal/disconnect/', {
+          mac_address: mac
+        })
+        session.active = false
+        session.paused = false
+        await checkStatus()
+      } catch (error) {
+        console.error('Error disconnecting:', error)
+      } finally {
+        loading.value = false
+      }
+    }
+
+    const pauseSession = async () => {
+      pauseLoading.value = true
+
+      try {
+        const mac = macAddress.value || getMacAddress()
+        const response = await api.post('/api/dashboard/portal/pause/', {
+          mac_address: mac
+        })
+
+        if (response.data.success) {
+          session.active = false
+          session.paused = true
+          session.remainingTime = response.data.time_remaining_seconds
+        }
+      } catch (error) {
+        console.error('Error pausing session:', error)
+      } finally {
+        pauseLoading.value = false
+      }
+    }
+
+    const resumeSession = async () => {
+      pauseLoading.value = true
+
+      try {
+        const mac = macAddress.value || getMacAddress()
+        const response = await api.post('/api/dashboard/portal/resume/', {
+          mac_address: mac
+        })
+
+        if (response.data.success) {
+          session.active = true
+          session.paused = false
+          session.remainingTime = response.data.time_remaining_seconds
+        }
+      } catch (error) {
+        console.error('Error resuming session:', error)
+      } finally {
+        pauseLoading.value = false
+      }
+    }
+
+    const formatTime = (seconds) => {
+      if (!seconds || seconds <= 0) return '00:00'
+      const hrs = Math.floor(seconds / 3600)
+      const mins = Math.floor((seconds % 3600) / 60)
+      const secs = seconds % 60
+
+      if (hrs > 0) {
+        return `${hrs}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`
+      }
+      return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`
+    }
+
+    const formatData = (bytes) => {
+      if (!bytes) return '0 MB'
+      const mb = bytes / (1024 * 1024)
+      if (mb >= 1024) {
+        return `${(mb / 1024).toFixed(1)} GB`
+      }
+      return `${mb.toFixed(1)} MB`
+    }
+
+    // Update timer every second when session is active (not paused)
+    const startTimer = () => {
+      statusInterval = setInterval(() => {
+        if (session.active && !session.paused && session.remainingTime > 0) {
+          session.remainingTime--
+          if (session.remainingTime <= 0) {
+            session.active = false
+            session.paused = false
+            checkStatus()
+          }
+        }
+      }, 1000)
+    }
+
+    onMounted(() => {
+      checkStatus()
+      startTimer()
+      // Poll status every 30 seconds
+      coinPollInterval = setInterval(checkStatus, 30000)
+    })
+
+    onUnmounted(() => {
+      if (statusInterval) clearInterval(statusInterval)
+      if (coinPollInterval) clearInterval(coinPollInterval)
+    })
+
+    return {
+      tab,
+      loading,
+      pauseLoading,
+      voucherCode,
+      voucherError,
+      coinInserted,
+      coinAmount,
+      showSuccess,
+      successMessage,
+      deviceConfig,
+      session,
+      ratePlans,
+      checkStatus,
+      redeemVoucher,
+      disconnect,
+      pauseSession,
+      resumeSession,
+      formatTime,
+      formatData
+    }
+  }
+}
+</script>
+
+<style lang="scss" scoped>
+.portal-page {
+  min-height: 100vh;
+  padding: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.portal-container {
+  width: 100%;
+  max-width: 400px;
+}
+
+.portal-header {
+  animation: fadeInDown 0.5s ease;
+}
+
+.portal-card {
+  border-radius: 16px;
+  animation: fadeInUp 0.5s ease;
+
+  &.session-card {
+    background: linear-gradient(135deg, #e8f5e9 0%, #c8e6c9 100%);
+  }
+}
+
+.session-timer {
+  background: rgba(255, 255, 255, 0.8);
+  border-radius: 12px;
+  padding: 16px;
+
+  &.paused {
+    background: rgba(255, 193, 7, 0.15);
+    animation: pulse 2s infinite;
+  }
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.7; }
+}
+
+.coin-indicator {
+  background: #f5f5f5;
+  border-radius: 12px;
+  border: 2px dashed #e0e0e0;
+}
+
+.rate-plans {
+  background: #fafafa;
+  border-radius: 8px;
+  padding: 8px;
+}
+
+.rate-plan-item {
+  background: white;
+  border-radius: 6px;
+  border: 1px solid #e0e0e0;
+}
+
+.portal-footer {
+  margin-top: 24px;
+}
+
+@keyframes fadeInDown {
+  from {
+    opacity: 0;
+    transform: translateY(-20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+</style>
