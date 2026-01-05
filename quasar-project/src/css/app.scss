@@ -1,0 +1,132 @@
+// app global css in SCSS form
+.container-box {
+  min-width: 500px;
+  max-width: 500px;
+
+}
+
+.logo-header {
+  height: 130px;
+}
+
+a {
+  text-decoration: none $primary;
+}
+
+a:hover {
+  color: $secondary;
+}
+
+a:focus {
+  color: $secondary;
+}
+
+.my-card {
+  width: 100%;
+  max-width: calc(100% - 53.8%);
+}
+
+.dialog-card{
+  width: 100%;
+  max-width: calc(100% - 53.9%);
+}
+.bunker-card{
+  width: 100%;
+  max-width: calc(100% - 70%);
+}
+.dialog-filter{
+  width: 100%;
+  max-width: calc(100% - 55%);
+}
+.index-scroll-page{
+  height: 789px;
+}
+
+.index-scroll-page-transactions{
+  min-height: 650px;
+}
+
+.separator {
+    display: flex;
+    align-items: center;
+    text-align: center;
+}
+.separator::before, .separator::after {
+    content: '';
+    flex: 1;
+    border-bottom: 3px double #E0E0E0;
+}
+.separator::before {
+    margin-right: .5em;
+}
+.separator::after {
+    margin-left: .5em;
+}
+
+.g-signin-button {
+  /* This is where you control how the button looks. Be creative! */
+  display: inline-block;
+  padding: 4px 8px;
+  border-radius: 3px;
+  background-color: #3c82f7;
+  color: #fff;
+  box-shadow: 0 3px 0 #0f69ff;
+}
+// Max WIDTH
+@media screen and (max-width: 768px) {
+  .container-box {
+    min-width: 300px;
+    max-width: 350px;
+  }
+  .logo-header {
+    margin-left: auto;
+    margin-right: auto;
+    height: 80px;
+  }
+  .my-card {
+    width: 100%;
+    max-width: 100%;
+  }
+  .dialog-filter,
+  .bunker-card,
+  .dialog-card{
+    width: 100%;
+    max-width: 99%;
+  }
+}
+
+// Max Height
+@media screen and (max-height: 900px) {
+  .index-scroll-page-transactions,
+  .index-scroll-page{
+    min-height: 607px;
+  }
+}
+/*Iphone XR*/
+@media screen and (max-height: 896px) {
+  .index-scroll-page-transactions,
+  .index-scroll-page{
+    min-height: 660px;
+  }
+}
+/*Iphone 12 Pro*/
+@media screen and (max-height: 844px) {
+  .index-scroll-page-transactions,
+  .index-scroll-page{
+    min-height: 610px;
+  }
+}
+@media screen and (max-height: 667px) {
+  .index-scroll-page-transactions,
+  .index-scroll-page{
+    min-height: 445px;
+  }
+}
+
+@media screen and (min-height: 1366px) {
+  .index-scroll-page-transactions,
+  .index-scroll-page{
+    min-height: 1190px;
+  }
+}
+

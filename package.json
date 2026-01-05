@@ -1,0 +1,9 @@
+{
+  "dependencies": {
+    "@jridgewell/sourcemap-codec": "^1.4.14",
+    "universal-social-auth": "^0.2.6",
+    "vue3-google-auth": "^0.0.2",
+    "vue3-google-login": "^2.0.12",
+    "vue3-google-oauth2": "^1.0.6"
+  }
+}
