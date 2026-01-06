@@ -202,22 +202,159 @@ class QoSService:
         except Exception as e:
             logger.warning(f"Error clearing QoS rules (may not exist): {e}")
 
+    # Track client class IDs - start from 100 to avoid conflicts with priority classes
+    _client_class_counter = 100
+    _client_classes = {}  # mac_address -> class_id
+
     def apply_per_client_limit(self, mac_address: str, bandwidth_mbps: float = None):
-        """Apply bandwidth limit to a specific client"""
+        """
+        Apply bandwidth limit to a specific client using tc and iptables.
+
+        This creates:
+        1. A unique tc class for the client with specified bandwidth
+        2. An iptables mark for the client's MAC address
+        3. A tc filter to direct marked traffic to the client's class
+        """
         if bandwidth_mbps is None:
             bandwidth_mbps = float(self.config.bandwidth_limit_mbps)
 
         mac_address = mac_address.upper()
-        rate = f"{int(bandwidth_mbps * 1000)}kbit"
+        rate_kbit = int(bandwidth_mbps * 1000)
+        ceil_kbit = int(bandwidth_mbps * 1200)  # Allow 20% burst
+        rate = f"{rate_kbit}kbit"
+        ceil = f"{ceil_kbit}kbit"
 
         try:
-            # This is a simplified implementation
-            # Full per-client limiting requires more complex tc setup
-            logger.info(f"Applied {rate} limit to client {mac_address}")
+            # Get or create class ID for this client
+            if mac_address in self._client_classes:
+                class_id = self._client_classes[mac_address]
+                # Update existing class
+                self._update_client_class(class_id, rate, ceil)
+            else:
+                # Create new class
+                QoSService._client_class_counter += 1
+                class_id = QoSService._client_class_counter
+                self._client_classes[mac_address] = class_id
+                self._create_client_class(mac_address, class_id, rate, ceil)
+
+            logger.info(f"Applied {rate} limit (ceil {ceil}) to client {mac_address} (class 1:{class_id})")
             return True
         except Exception as e:
-            logger.error(f"Failed to apply client limit: {e}")
+            logger.error(f"Failed to apply client limit for {mac_address}: {e}")
             return False
+
+    def _create_client_class(self, mac_address: str, class_id: int, rate: str, ceil: str):
+        """Create a new tc class and filter for a client"""
+        mark = class_id  # Use class_id as mark for simplicity
+
+        # Create tc class under main class
+        subprocess.run([
+            'sudo', 'tc', 'class', 'add', 'dev', self.INTERFACE,
+            'parent', '1:1', 'classid', f'1:{class_id}', 'htb',
+            'rate', rate, 'ceil', ceil, 'prio', '5'
+        ], check=True, capture_output=True)
+
+        # Add SFQ qdisc for fairness within this class
+        subprocess.run([
+            'sudo', 'tc', 'qdisc', 'add', 'dev', self.INTERFACE,
+            'parent', f'1:{class_id}', 'handle', f'{class_id}:', 'sfq', 'perturb', '10'
+        ], capture_output=True)
+
+        # Mark traffic from this MAC address using iptables
+        # First, check if rule exists and remove it
+        subprocess.run([
+            'sudo', 'iptables', '-t', 'mangle', '-D', 'POSTROUTING',
+            '-m', 'mac', '--mac-source', mac_address,
+            '-j', 'MARK', '--set-mark', str(mark)
+        ], capture_output=True)  # Ignore errors if doesn't exist
+
+        # Add iptables mark rule
+        subprocess.run([
+            'sudo', 'iptables', '-t', 'mangle', '-A', 'POSTROUTING',
+            '-m', 'mac', '--mac-source', mac_address,
+            '-j', 'MARK', '--set-mark', str(mark)
+        ], check=True, capture_output=True)
+
+        # Add tc filter to direct marked traffic to this class
+        subprocess.run([
+            'sudo', 'tc', 'filter', 'add', 'dev', self.INTERFACE,
+            'parent', '1:', 'protocol', 'ip', 'prio', '1',
+            'handle', str(mark), 'fw', 'classid', f'1:{class_id}'
+        ], check=True, capture_output=True)
+
+        logger.debug(f"Created tc class 1:{class_id} with mark {mark} for {mac_address}")
+
+    def _update_client_class(self, class_id: int, rate: str, ceil: str):
+        """Update an existing client's bandwidth limit"""
+        # Replace the class with new rates
+        subprocess.run([
+            'sudo', 'tc', 'class', 'change', 'dev', self.INTERFACE,
+            'parent', '1:1', 'classid', f'1:{class_id}', 'htb',
+            'rate', rate, 'ceil', ceil, 'prio', '5'
+        ], check=True, capture_output=True)
+
+        logger.debug(f"Updated tc class 1:{class_id} to rate {rate}")
+
+    def remove_client_limit(self, mac_address: str):
+        """Remove bandwidth limit for a client when they disconnect"""
+        mac_address = mac_address.upper()
+
+        if mac_address not in self._client_classes:
+            return True
+
+        class_id = self._client_classes[mac_address]
+        mark = class_id
+
+        try:
+            # Remove iptables mark rule
+            subprocess.run([
+                'sudo', 'iptables', '-t', 'mangle', '-D', 'POSTROUTING',
+                '-m', 'mac', '--mac-source', mac_address,
+                '-j', 'MARK', '--set-mark', str(mark)
+            ], capture_output=True)
+
+            # Remove tc filter
+            subprocess.run([
+                'sudo', 'tc', 'filter', 'del', 'dev', self.INTERFACE,
+                'parent', '1:', 'protocol', 'ip', 'prio', '1',
+                'handle', str(mark), 'fw'
+            ], capture_output=True)
+
+            # Remove tc class (and its qdisc)
+            subprocess.run([
+                'sudo', 'tc', 'class', 'del', 'dev', self.INTERFACE,
+                'classid', f'1:{class_id}'
+            ], capture_output=True)
+
+            del self._client_classes[mac_address]
+            logger.info(f"Removed bandwidth limit for client {mac_address}")
+            return True
+        except Exception as e:
+            logger.error(f"Failed to remove client limit for {mac_address}: {e}")
+            return False
+
+    def get_client_bandwidth(self, mac_address: str) -> dict:
+        """Get current bandwidth usage for a client"""
+        mac_address = mac_address.upper()
+
+        if mac_address not in self._client_classes:
+            return {'error': 'Client not found in QoS'}
+
+        class_id = self._client_classes[mac_address]
+
+        try:
+            result = subprocess.run([
+                'sudo', 'tc', '-s', 'class', 'show', 'dev', self.INTERFACE,
+                'classid', f'1:{class_id}'
+            ], capture_output=True, text=True)
+
+            return {
+                'mac_address': mac_address,
+                'class_id': class_id,
+                'stats': result.stdout if result.returncode == 0 else 'No stats available'
+            }
+        except Exception as e:
+            return {'error': str(e)}
 
     def get_status(self) -> dict:
         """Get current QoS status"""

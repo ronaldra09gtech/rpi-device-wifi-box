@@ -51,6 +51,7 @@ class DeviceConfig(models.Model):
     operating_hours_enabled = models.BooleanField(default=False)
     operating_start_time = models.TimeField(null=True, blank=True)
     operating_end_time = models.TimeField(null=True, blank=True)
+    maintenance_mode = models.BooleanField(default=False, help_text='Enable maintenance mode')
 
     # Config version (for sync with fleet server)
     config_version = models.IntegerField(default=1)

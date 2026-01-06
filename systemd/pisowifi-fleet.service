@@ -1,0 +1,31 @@
+[Unit]
+Description=PisoWiFi Fleet Sync Service
+Documentation=https://github.com/your-org/rpi-device-wifi-box
+After=network-online.target postgresql.service mysql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pisowifi
+Group=pisowifi
+WorkingDirectory=/opt/pisowifi
+Environment="PATH=/opt/pisowifi/venv/bin:/usr/local/bin:/usr/bin:/bin"
+Environment="PYTHONUNBUFFERED=1"
+
+# Start the fleet sync daemon
+ExecStart=/opt/pisowifi/venv/bin/python manage.py fleet_sync --daemon --heartbeat-interval=60 --command-interval=30 --stats-interval=300
+
+# Restart policy
+Restart=always
+RestartSec=10
+
+# Logging
+StandardOutput=append:/var/log/pisowifi/fleet-sync.log
+StandardError=append:/var/log/pisowifi/fleet-sync-error.log
+
+# Security settings
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

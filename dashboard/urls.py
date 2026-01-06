@@ -17,7 +17,11 @@ from .views_remote import (
     RemoteManagementConfigViewSet, RemoteCommandViewSet, RemoteAccessTokenViewSet,
     DeviceGroupViewSet, LinkedDeviceViewSet, ConfigTemplateViewSet, SyncLogViewSet,
     AggregatedStatsView, RemoteApplyConfigView, RemoteSyncRatesView,
-    RemoteStatusView, RemoteCommandView
+    RemoteStatusView, RemoteCommandView,
+    # Fleet integration views
+    FleetStatusView, FleetRegisterView, FleetHeartbeatView, FleetSyncStatsView,
+    FleetSyncConfigView, FleetPollCommandsView, FleetFirmwareCheckView,
+    FleetContentFilterSyncView, FleetRefreshTokenView, FleetTestConnectionView
 )
 
 router = DefaultRouter()
@@ -70,6 +74,18 @@ urlpatterns = [
     path('remote/sync-rates/', RemoteSyncRatesView.as_view(), name='remote-sync-rates'),
     path('remote/status/', RemoteStatusView.as_view(), name='remote-status'),
     path('remote/command/', RemoteCommandView.as_view(), name='remote-command'),
+
+    # Fleet integration endpoints (for local admin to control fleet sync)
+    path('fleet/status/', FleetStatusView.as_view(), name='fleet-status'),
+    path('fleet/register/', FleetRegisterView.as_view(), name='fleet-register'),
+    path('fleet/heartbeat/', FleetHeartbeatView.as_view(), name='fleet-heartbeat'),
+    path('fleet/sync-stats/', FleetSyncStatsView.as_view(), name='fleet-sync-stats'),
+    path('fleet/sync-config/', FleetSyncConfigView.as_view(), name='fleet-sync-config'),
+    path('fleet/poll-commands/', FleetPollCommandsView.as_view(), name='fleet-poll-commands'),
+    path('fleet/firmware-check/', FleetFirmwareCheckView.as_view(), name='fleet-firmware-check'),
+    path('fleet/content-filter-sync/', FleetContentFilterSyncView.as_view(), name='fleet-content-filter-sync'),
+    path('fleet/refresh-token/', FleetRefreshTokenView.as_view(), name='fleet-refresh-token'),
+    path('fleet/test-connection/', FleetTestConnectionView.as_view(), name='fleet-test-connection'),
 
     # Captive portal detection endpoints (for various OS)
     path('generate_204', captive_check_android, name='captive-android'),  # Android

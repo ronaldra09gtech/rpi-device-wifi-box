@@ -3,18 +3,22 @@ Management command for remote management heartbeat daemon
 
 Sends periodic heartbeats to the fleet server with device status,
 metrics, and receives commands to execute.
+
+NOTE: This command is now a wrapper around fleet_sync --daemon.
+For full fleet integration, use 'python manage.py fleet_sync --daemon'
 """
 import signal
 import sys
 import time
 import logging
 from django.core.management.base import BaseCommand
+from django.core.management import call_command
 
 logger = logging.getLogger(__name__)
 
 
 class Command(BaseCommand):
-    help = 'Run the remote management heartbeat daemon'
+    help = 'Run the remote management heartbeat daemon (wrapper for fleet_sync)'
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -60,71 +64,47 @@ class Command(BaseCommand):
             result = service.send_heartbeat()
             if result:
                 self.stdout.write(self.style.SUCCESS('Heartbeat sent successfully'))
+
+                # Also poll and execute commands
+                commands = service.poll_commands()
+                if commands:
+                    self.stdout.write(f'Found {len(commands)} pending commands')
+                    results = service.execute_pending_commands()
+                    for r in results:
+                        if r.get('status') == 'success':
+                            self.stdout.write(self.style.SUCCESS(f"  Executed: {r.get('message')}"))
+                        else:
+                            self.stdout.write(self.style.ERROR(f"  Failed: {r.get('message')}"))
+
+                # Sync stats
+                if service.sync_stats():
+                    self.stdout.write(self.style.SUCCESS('Stats synced'))
             else:
                 self.stdout.write(self.style.ERROR('Heartbeat failed'))
             return
 
         if daemon_mode:
-            self._run_daemon(service, interval)
+            # Use the fleet_sync command with daemon mode
+            self.stdout.write(self.style.NOTICE(
+                'Starting daemon mode via fleet_sync...'
+            ))
+            call_command(
+                'fleet_sync',
+                daemon=True,
+                heartbeat_interval=interval,
+                command_interval=30,
+                stats_interval=300
+            )
         else:
             # Just send one heartbeat
             result = service.send_heartbeat()
             if result:
                 self.stdout.write(self.style.SUCCESS('Heartbeat sent'))
+
+                # Execute any pending commands
+                results = service.execute_pending_commands()
+                for r in results:
+                    if r.get('status') == 'success':
+                        self.stdout.write(self.style.SUCCESS(f"Command executed: {r.get('message')}"))
             else:
                 self.stdout.write(self.style.ERROR('Heartbeat failed'))
-
-    def _run_daemon(self, service, interval):
-        """Run continuous heartbeat daemon"""
-        self.stdout.write(
-            self.style.SUCCESS(f'Starting heartbeat daemon (interval: {interval}s)')
-        )
-
-        # Set up signal handlers for graceful shutdown
-        running = True
-
-        def signal_handler(signum, frame):
-            nonlocal running
-            self.stdout.write('\nShutdown signal received...')
-            running = False
-
-        signal.signal(signal.SIGINT, signal_handler)
-        signal.signal(signal.SIGTERM, signal_handler)
-
-        consecutive_failures = 0
-        max_failures = 5
-        failure_backoff = 30  # Additional seconds to wait after failures
-
-        while running:
-            try:
-                result = service.send_heartbeat()
-
-                if result:
-                    consecutive_failures = 0
-                    logger.info('Heartbeat sent successfully')
-                else:
-                    consecutive_failures += 1
-                    logger.warning(f'Heartbeat failed (attempt {consecutive_failures})')
-
-                    if consecutive_failures >= max_failures:
-                        logger.error(f'Too many consecutive failures ({max_failures})')
-                        # Add backoff delay
-                        time.sleep(failure_backoff)
-
-            except Exception as e:
-                consecutive_failures += 1
-                logger.error(f'Heartbeat error: {e}')
-
-            # Wait for next interval
-            sleep_time = interval
-            if consecutive_failures > 0:
-                # Add exponential backoff for failures
-                sleep_time = min(interval * (2 ** min(consecutive_failures, 4)), 300)
-
-            # Sleep in small intervals to allow interrupt
-            elapsed = 0
-            while running and elapsed < sleep_time:
-                time.sleep(1)
-                elapsed += 1
-
-        self.stdout.write(self.style.SUCCESS('Heartbeat daemon stopped'))

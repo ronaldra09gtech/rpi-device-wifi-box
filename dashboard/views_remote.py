@@ -520,3 +520,173 @@ class RemoteCommandView(APIView, RemoteTokenAuthentication):
         service = get_remote_management_service()
         result = service.execute_command(command)
         return Response(result)
+
+
+# =============================================================================
+# Fleet Integration API Endpoints
+# =============================================================================
+
+class FleetStatusView(APIView):
+    """Comprehensive fleet integration status"""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        service = get_remote_management_service()
+        status_data = service.get_status()
+
+        # Add additional fleet-specific info
+        config = RemoteManagementConfig.get_config()
+        status_data['fleet'] = {
+            'server_url': config.server_url,
+            'heartbeat_interval': config.heartbeat_interval_seconds,
+            'sync_interval': config.sync_interval_minutes,
+            'auto_sync_config': config.auto_sync_config,
+            'auto_sync_stats': config.auto_sync_stats,
+        }
+
+        return Response(status_data)
+
+
+class FleetRegisterView(APIView):
+    """Register device with fleet server using provisioning token"""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        provisioning_token = request.data.get('provisioning_token')
+        if not provisioning_token:
+            return Response(
+                {'error': 'provisioning_token is required'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        service = get_remote_management_service()
+        result = service.register_device(provisioning_token)
+
+        if result['status'] == 'success':
+            return Response(result, status=status.HTTP_201_CREATED)
+        else:
+            return Response(result, status=status.HTTP_400_BAD_REQUEST)
+
+
+class FleetHeartbeatView(APIView):
+    """Manually trigger heartbeat to fleet server"""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        service = get_remote_management_service()
+        success = service.send_heartbeat()
+
+        if success:
+            return Response({
+                'success': True,
+                'message': 'Heartbeat sent successfully',
+                'timestamp': timezone.now().isoformat()
+            })
+        else:
+            return Response({
+                'success': False,
+                'message': 'Heartbeat failed'
+            }, status=status.HTTP_502_BAD_GATEWAY)
+
+
+class FleetSyncStatsView(APIView):
+    """Sync statistics to fleet server"""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        service = get_remote_management_service()
+        success = service.sync_stats()
+
+        if success:
+            return Response({
+                'success': True,
+                'message': 'Stats synced successfully',
+                'timestamp': timezone.now().isoformat()
+            })
+        else:
+            return Response({
+                'success': False,
+                'message': 'Stats sync failed'
+            }, status=status.HTTP_502_BAD_GATEWAY)
+
+
+class FleetSyncConfigView(APIView):
+    """Fetch and apply configuration from fleet server"""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        service = get_remote_management_service()
+        result = service.fetch_config()
+
+        if result['status'] == 'success':
+            return Response(result)
+        else:
+            return Response(result, status=status.HTTP_502_BAD_GATEWAY)
+
+
+class FleetPollCommandsView(APIView):
+    """Poll and execute pending commands from fleet server"""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        service = get_remote_management_service()
+
+        # Poll for commands
+        commands = service.poll_commands()
+
+        # Execute pending
+        results = service.execute_pending_commands()
+
+        return Response({
+            'commands_polled': len(commands),
+            'commands_executed': len(results),
+            'results': results
+        })
+
+
+class FleetFirmwareCheckView(APIView):
+    """Check for firmware updates from fleet server"""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        service = get_remote_management_service()
+        result = service.check_firmware_update()
+        return Response(result)
+
+
+class FleetContentFilterSyncView(APIView):
+    """Sync content filter from fleet server"""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        service = get_remote_management_service()
+        result = service.fetch_content_filter()
+
+        if result['status'] == 'success':
+            return Response(result)
+        else:
+            return Response(result, status=status.HTTP_502_BAD_GATEWAY)
+
+
+class FleetRefreshTokenView(APIView):
+    """Refresh device token on fleet server"""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        service = get_remote_management_service()
+        result = service.refresh_token()
+
+        if result['status'] == 'success':
+            return Response(result)
+        else:
+            return Response(result, status=status.HTTP_400_BAD_REQUEST)
+
+
+class FleetTestConnectionView(APIView):
+    """Test connection to fleet server"""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        service = get_remote_management_service()
+        result = service.test_connection()
+        return Response(result)

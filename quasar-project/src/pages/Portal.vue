@@ -228,8 +228,68 @@
 </template>
 
 <script>
-import { ref, reactive, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
 import { api } from 'boot/axios'
+
+// Multi-language translations
+const translations = {
+  en: {
+    insertCoin: 'Insert Coin',
+    voucher: 'Voucher',
+    connected: 'Connected',
+    sessionPaused: 'Session Paused',
+    timeRemaining: 'Time Remaining',
+    timeSaved: 'Time Saved',
+    pause: 'Pause',
+    resume: 'Resume',
+    end: 'End',
+    addMoreTime: 'Add More Time',
+    insertCoinToConnect: 'Insert Coin to Connect',
+    insertCoinsIntoSlot: 'Insert coins into the slot below',
+    coinDetected: 'Coin Detected!',
+    waitingForCoin: 'Waiting for coin...',
+    availableRates: 'Available Rates:',
+    redeemVoucher: 'Redeem Voucher',
+    enterVoucherCode: 'Enter your voucher code below',
+    voucherCode: 'Voucher Code',
+    connect: 'Connect',
+    yourTimeSaved: 'Your time is saved. Resume when ready to continue.',
+    connectedSuccess: 'Connected!',
+    youNowHaveAccess: 'You now have internet access for',
+    ok: 'OK',
+    min: 'min',
+    unlimited: 'Unlimited',
+    dataUsed: 'used'
+  },
+  fil: {
+    insertCoin: 'Maglagay ng Barya',
+    voucher: 'Voucher',
+    connected: 'Konektado',
+    sessionPaused: 'Naka-pause ang Session',
+    timeRemaining: 'Natitirang Oras',
+    timeSaved: 'Na-save na Oras',
+    pause: 'I-pause',
+    resume: 'Ituloy',
+    end: 'Tapusin',
+    addMoreTime: 'Magdagdag ng Oras',
+    insertCoinToConnect: 'Maglagay ng Barya para Kumonekta',
+    insertCoinsIntoSlot: 'Ilagay ang barya sa slot sa ibaba',
+    coinDetected: 'May Barya na!',
+    waitingForCoin: 'Naghihintay ng barya...',
+    availableRates: 'Mga Rate:',
+    redeemVoucher: 'Gamitin ang Voucher',
+    enterVoucherCode: 'Ilagay ang voucher code sa ibaba',
+    voucherCode: 'Voucher Code',
+    connect: 'Kumonekta',
+    yourTimeSaved: 'Na-save ang oras mo. Ituloy kapag handa ka na.',
+    connectedSuccess: 'Konektado na!',
+    youNowHaveAccess: 'Mayroon ka nang internet access para sa',
+    ok: 'OK',
+    min: 'min',
+    unlimited: 'Walang Limit',
+    dataUsed: 'nagamit'
+  }
+}
 
 export default {
   name: 'PortalPage',
@@ -245,8 +305,19 @@ export default {
     const showSuccess = ref(false)
     const successMessage = ref('')
     const macAddress = ref('')
+    const showAddTime = ref(false)
+    const currentLang = ref(localStorage.getItem('portal_lang') || 'en')
     let statusInterval = null
     let coinPollInterval = null
+
+    // Computed translations
+    const t = computed(() => translations[currentLang.value] || translations.en)
+
+    // Toggle language
+    const toggleLanguage = () => {
+      currentLang.value = currentLang.value === 'en' ? 'fil' : 'en'
+      localStorage.setItem('portal_lang', currentLang.value)
+    }
 
     const deviceConfig = reactive({
       businessName: 'Piso WiFi',
@@ -458,9 +529,13 @@ export default {
       coinAmount,
       showSuccess,
       successMessage,
+      showAddTime,
       deviceConfig,
       session,
       ratePlans,
+      t,
+      currentLang,
+      toggleLanguage,
       checkStatus,
       redeemVoucher,
       disconnect,
