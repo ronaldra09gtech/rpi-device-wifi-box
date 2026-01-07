@@ -359,6 +359,10 @@ setup_python() {
     print_status "Running Django migrations..."
     python manage.py migrate --noinput
 
+    # Create default admin user
+    print_status "Creating default admin user..."
+    python manage.py create_default_admin
+
     # Collect static files
     print_status "Collecting static files..."
     python manage.py collectstatic --noinput
@@ -414,19 +418,36 @@ server {
     root ${PROJECT_DIR}/quasar-project/dist/spa;
     index index.html;
 
-    location / {
+    # Redirect root to portal page
+    location = / {
+        return 302 /portal;
+    }
+
+    # Captive portal page
+    location /portal {
         try_files \$uri \$uri/ /index.html;
     }
 
-    # Captive portal detection endpoints
-    location /generate_204 { return 302 http://${WLAN_IP}/; }
-    location /hotspot-detect.html { return 302 http://${WLAN_IP}/; }
-    location /connecttest.txt { return 302 http://${WLAN_IP}/; }
-    location /ncsi.txt { return 302 http://${WLAN_IP}/; }
-    location /success.txt { return 302 http://${WLAN_IP}/; }
-    location /kindle-wifi/wifistub.html { return 302 http://${WLAN_IP}/; }
+    # Block dashboard access from wlan0 (WiFi clients)
+    location /dashboard {
+        return 403 "Access denied. Admin dashboard only available on LAN.";
+    }
 
-    location /api/ {
+    # Block login/auth pages from wlan0
+    location /login {
+        return 403 "Access denied. Admin login only available on LAN.";
+    }
+
+    # Captive portal detection endpoints
+    location /generate_204 { return 302 http://${WLAN_IP}/portal; }
+    location /hotspot-detect.html { return 302 http://${WLAN_IP}/portal; }
+    location /connecttest.txt { return 302 http://${WLAN_IP}/portal; }
+    location /ncsi.txt { return 302 http://${WLAN_IP}/portal; }
+    location /success.txt { return 302 http://${WLAN_IP}/portal; }
+    location /kindle-wifi/wifistub.html { return 302 http://${WLAN_IP}/portal; }
+
+    # API for customer sessions - proxy to Django (only portal endpoints)
+    location /api/dashboard/portal/ {
         proxy_pass http://127.0.0.1:8000;
         proxy_http_version 1.1;
         proxy_set_header Host \$host;
@@ -435,13 +456,14 @@ server {
         proxy_set_header X-Forwarded-Proto \$scheme;
     }
 
+    # Block other API endpoints from wlan0
+    location /api/ {
+        return 403 "Access denied. API only available on LAN.";
+    }
+
+    # Block auth endpoints from wlan0
     location /auth/ {
-        proxy_pass http://127.0.0.1:8000;
-        proxy_http_version 1.1;
-        proxy_set_header Host \$host;
-        proxy_set_header X-Real-IP \$remote_addr;
-        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto \$scheme;
+        return 403 "Access denied. Auth only available on LAN.";
     }
 
     location /static/ {
@@ -455,11 +477,16 @@ server {
     location /admin {
         return 403 "Access denied. Admin panel only available on LAN.";
     }
+
+    # SPA fallback for other routes
+    location / {
+        try_files \$uri \$uri/ /index.html;
+    }
 }
 
 # ============================================
 # ADMIN DASHBOARD - eth0 (LAN)
-# PROTECTED WITH BASIC AUTH
+# Protected by Django JWT Authentication
 # ============================================
 server {
     listen ${ETH_IP}:80;
@@ -468,13 +495,17 @@ server {
     root ${PROJECT_DIR}/quasar-project/dist/spa;
     index index.html;
 
-    auth_basic "PisoWiFi Admin - Login Required";
-    auth_basic_user_file /etc/nginx/.htpasswd;
-
+    # SPA routing - let frontend handle all routes
     location / {
         try_files \$uri \$uri/ /index.html;
     }
 
+    # Block portal access from eth0 (admin should use dashboard)
+    location /portal {
+        return 302 /login;
+    }
+
+    # API access for admin - proxy to Django
     location /api/ {
         proxy_pass http://127.0.0.1:8000;
         proxy_http_version 1.1;
@@ -484,6 +515,7 @@ server {
         proxy_set_header X-Forwarded-Proto \$scheme;
     }
 
+    # Auth endpoints for Django
     location /auth/ {
         proxy_pass http://127.0.0.1:8000;
         proxy_http_version 1.1;
@@ -493,6 +525,7 @@ server {
         proxy_set_header X-Forwarded-Proto \$scheme;
     }
 
+    # Django admin panel
     location /admin/ {
         proxy_pass http://127.0.0.1:8000;
         proxy_http_version 1.1;
@@ -502,6 +535,7 @@ server {
         proxy_set_header X-Forwarded-Proto \$scheme;
     }
 
+    # Swagger API docs
     location /swagger-docs/ {
         proxy_pass http://127.0.0.1:8000;
         proxy_http_version 1.1;
@@ -509,6 +543,7 @@ server {
         proxy_set_header X-Real-IP \$remote_addr;
     }
 
+    # ReDoc API docs
     location /redoc/ {
         proxy_pass http://127.0.0.1:8000;
         proxy_http_version 1.1;
@@ -523,19 +558,8 @@ server {
     location /media/ {
         alias ${PROJECT_DIR}/media/;
     }
-
-    location /logout {
-        return 401 "Logged out. Close browser to complete logout.";
-    }
 }
 EOF
-
-    # Create htpasswd file if it doesn't exist
-    if [ ! -f /etc/nginx/.htpasswd ]; then
-        print_warning "Creating default admin password (admin:admin123)"
-        htpasswd -cb /etc/nginx/.htpasswd admin admin123
-        print_warning "IMPORTANT: Change the admin password with: sudo htpasswd /etc/nginx/.htpasswd admin"
-    fi
 
     # Enable site
     rm -f /etc/nginx/sites-enabled/default
@@ -667,12 +691,16 @@ main() {
     echo ""
     echo "Next steps:"
     echo "  1. Edit /home/pldt-wifi/rpi-device-wifi-box/.env with your settings"
-    echo "  2. Change admin password: sudo htpasswd /etc/nginx/.htpasswd admin"
-    echo "  3. Reboot to apply all changes: sudo reboot"
+    echo "  2. Reboot to apply all changes: sudo reboot"
     echo ""
     echo "After reboot:"
-    echo "  - Captive Portal: http://${WLAN_IP}/ (WiFi clients)"
-    echo "  - Admin Dashboard: http://<eth0-ip>/ (LAN access)"
+    echo "  - Captive Portal: http://${WLAN_IP}/portal (WiFi clients)"
+    echo "  - Admin Dashboard: http://<eth0-ip>/login (LAN access)"
+    echo ""
+    echo "Default Admin Credentials:"
+    echo "  - Username: pisoadmin"
+    echo "  - Password: admin123456789"
+    echo "  - IMPORTANT: Change password after first login!"
     echo ""
 }
 

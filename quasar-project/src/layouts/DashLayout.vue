@@ -205,7 +205,13 @@
 
         <!-- Device Status -->
         <div class="q-pa-md q-pt-none" v-show="!miniState">
-          <div class="text-caption text-grey-6 q-mb-sm">DEVICE STATUS</div>
+          <div class="row items-center justify-between q-mb-sm">
+            <div class="text-caption text-grey-6">DEVICE STATUS</div>
+            <div class="text-caption text-grey-5" v-if="lastUpdated">
+              <q-icon name="schedule" size="12px" class="q-mr-xs" />
+              {{ lastUpdated }}
+            </div>
+          </div>
           <div class="row q-col-gutter-sm">
             <div class="col-6">
               <div class="status-chip bg-positive-soft text-positive">
@@ -220,6 +226,17 @@
               </div>
             </div>
           </div>
+          <q-btn
+            flat
+            dense
+            size="sm"
+            color="grey-6"
+            icon="refresh"
+            label="Refresh"
+            class="full-width q-mt-sm"
+            @click="refreshDashboard"
+            :loading="refreshing"
+          />
         </div>
 
         <!-- Version Info -->
@@ -328,35 +345,10 @@
 </template>
 
 <script>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { mapGetters, mapActions } from 'vuex'
 import { useRoute } from 'vue-router'
-
-const NavItem = {
-  name: 'NavItem',
-  props: ['icon', 'label', 'to', 'badge', 'badgeColor', 'mini', 'active'],
-  template: `
-    <q-item
-      clickable
-      v-ripple
-      :to="to"
-      :class="['nav-item', 'rounded-borders', 'q-mx-sm', 'q-mb-xs', { 'nav-item-active': active }]"
-      :aria-label="label"
-      :aria-current="active ? 'page' : undefined"
-    >
-      <q-item-section avatar>
-        <q-icon :name="icon" size="22px" />
-      </q-item-section>
-      <q-item-section v-show="!mini">
-        <q-item-label class="text-weight-medium">{{ label }}</q-item-label>
-      </q-item-section>
-      <q-item-section side v-if="badge && !mini">
-        <q-badge :color="badgeColor || 'primary'" :label="badge" rounded />
-      </q-item-section>
-      <q-tooltip v-if="mini" anchor="center right" self="center left">{{ label }}</q-tooltip>
-    </q-item>
-  `
-}
+import NavItem from 'src/components/NavItem.vue'
 
 export default {
   name: 'DashLayout',
@@ -370,6 +362,16 @@ export default {
     const miniState = ref(false)
     const showHelpDialog = ref(false)
     const showProfileDialog = ref(false)
+    const lastUpdatedTime = ref(new Date())
+
+    const lastUpdated = computed(() => {
+      const now = new Date()
+      const diff = Math.floor((now - lastUpdatedTime.value) / 1000)
+      if (diff < 60) return 'Just now'
+      if (diff < 3600) return `${Math.floor(diff / 60)}m ago`
+      if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`
+      return lastUpdatedTime.value.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
+    })
 
     const mainMenuItems = [
       { icon: 'dashboard', label: 'Dashboard', to: '/dashboard/home' },
@@ -380,7 +382,6 @@ export default {
     ]
 
     const managementItems = [
-      { icon: 'devices', label: 'Devices', to: '/dashboard/devices' },
       { icon: 'tune', label: 'Settings', to: '/dashboard/settings' }
     ]
 
@@ -416,6 +417,8 @@ export default {
       notificationCount,
       currentPageTitle,
       isActiveRoute,
+      lastUpdated,
+      lastUpdatedTime,
       toggleLeftDrawer() {
         leftDrawerOpen.value = !leftDrawerOpen.value
       },
@@ -442,17 +445,20 @@ export default {
       this.refreshing = true
       try {
         await this.fetchSummary()
+        this.lastUpdatedTime = new Date()
         this.$q.notify({
           type: 'positive',
           message: 'Dashboard refreshed',
           icon: 'check_circle',
-          timeout: 1500
+          timeout: 1500,
+          position: 'top'
         })
       } catch (error) {
         this.$q.notify({
           type: 'negative',
           message: 'Failed to refresh dashboard',
-          icon: 'error'
+          icon: 'error',
+          position: 'top'
         })
       } finally {
         setTimeout(() => {
@@ -499,33 +505,6 @@ export default {
 </script>
 
 <style lang="scss" scoped>
-.nav-item {
-  min-height: 44px;
-  border-radius: 8px;
-  color: #64748b;
-  transition: all 0.2s ease;
-
-  &:hover {
-    background: rgba(99, 102, 241, 0.08);
-    color: #6366f1;
-  }
-
-  &:focus {
-    outline: 2px solid #6366f1;
-    outline-offset: 2px;
-  }
-}
-
-.nav-item-active {
-  background: rgba(99, 102, 241, 0.12) !important;
-  color: #6366f1 !important;
-  border-left: 3px solid #6366f1;
-
-  .q-icon {
-    color: #6366f1;
-  }
-}
-
 .bg-gradient-primary {
   background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
 }

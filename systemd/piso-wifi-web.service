@@ -9,9 +9,9 @@ User=root
 Group=root
 WorkingDirectory=/home/pldt-wifi/rpi-device-wifi-box
 Environment=PYTHONUNBUFFERED=1
-Environment=DJANGO_SETTINGS_MODULE=piso_wifi.settings
+Environment=DJANGO_SETTINGS_MODULE=core.settings
 ExecStartPre=/home/pldt-wifi/rpi-device-wifi-box/venv/bin/python manage.py migrate --noinput
-ExecStart=/home/pldt-wifi/rpi-device-wifi-box/venv/bin/gunicorn piso_wifi.wsgi:application --bind 0.0.0.0:80 --workers 2 --timeout 120
+ExecStart=/home/pldt-wifi/rpi-device-wifi-box/venv/bin/gunicorn core.wsgi:application --bind 127.0.0.1:8000 --workers 2 --timeout 120
 Restart=always
 RestartSec=10
 

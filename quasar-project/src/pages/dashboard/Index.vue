@@ -62,10 +62,11 @@
               <div>
                 <div class="text-caption text-grey-6 text-uppercase">Today's Revenue</div>
                 <div class="text-h4 text-weight-bold q-mt-sm q-mb-xs">₱{{ summary?.today_revenue || 0 }}</div>
-                <div class="trend-badge trend-up">
-                  <q-icon name="trending_up" size="14px" />
-                  12% vs yesterday
+                <div v-if="revenueTrend !== null" :class="['trend-badge', revenueTrend >= 0 ? 'trend-up' : 'trend-down']">
+                  <q-icon :name="revenueTrend >= 0 ? 'trending_up' : 'trending_down'" size="14px" />
+                  {{ Math.abs(revenueTrend) }}% vs yesterday
                 </div>
+                <div v-else class="text-caption text-grey-6">{{ summary?.yesterday_revenue ? `₱${summary.yesterday_revenue} yesterday` : 'No data from yesterday' }}</div>
               </div>
               <q-avatar color="primary" text-color="white" size="48px" class="stat-icon">
                 <q-icon name="payments" size="24px" />
@@ -387,6 +388,14 @@ export default {
   computed: {
     ...mapGetters('dashboard', ['summary', 'activeSessions', 'clients', 'loading', 'ratePlans', 'vouchers']),
 
+    revenueTrend() {
+      const today = parseFloat(this.summary?.today_revenue) || 0
+      const yesterday = parseFloat(this.summary?.yesterday_revenue) || 0
+      if (yesterday === 0) return null
+      const change = ((today - yesterday) / yesterday) * 100
+      return Math.round(change)
+    },
+
     voucherStats() {
       const available = this.vouchers?.filter(v => v.status === 'available').length || 0
       const usedToday = this.vouchers?.filter(v => v.status === 'used').length || 0
@@ -422,9 +431,9 @@ export default {
       this.syncing = true
       try {
         await this.syncClients()
-        this.$q.notify({ type: 'positive', message: 'Clients synced successfully' })
+        this.$q.notify({ type: 'positive', message: 'Clients synced successfully', icon: 'check_circle', position: 'top' })
       } catch (error) {
-        this.$q.notify({ type: 'negative', message: 'Failed to sync clients' })
+        this.$q.notify({ type: 'negative', message: 'Failed to sync clients', icon: 'error', position: 'top' })
       } finally {
         this.syncing = false
       }
@@ -448,15 +457,15 @@ export default {
 
     async startQuickSession() {
       if (!this.quickSession.mac || !this.quickSession.planId) {
-        this.$q.notify({ type: 'warning', message: 'Please fill in all fields' })
+        this.$q.notify({ type: 'warning', message: 'Please fill in all fields', caption: 'MAC address and plan are required', icon: 'warning', position: 'top' })
         return
       }
       this.startingSession = true
       try {
-        this.$q.notify({ type: 'positive', message: 'Session started successfully' })
+        this.$q.notify({ type: 'positive', message: 'Session started successfully', icon: 'check_circle', position: 'top' })
         this.showQuickSession = false
       } catch (error) {
-        this.$q.notify({ type: 'negative', message: 'Failed to start session' })
+        this.$q.notify({ type: 'negative', message: 'Failed to start session', icon: 'error', position: 'top' })
       } finally {
         this.startingSession = false
       }
@@ -577,6 +586,18 @@ export default {
 .chart-toggle {
   border-radius: 8px;
   background: #f1f5f9;
+  padding: 4px;
+
+  :deep(.q-btn) {
+    border-radius: 6px;
+    min-width: 48px;
+    font-weight: 600;
+
+    &.q-btn--active {
+      background: white !important;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+    }
+  }
 }
 
 .action-btn {

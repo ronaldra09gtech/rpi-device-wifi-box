@@ -9,7 +9,7 @@ User=root
 Group=root
 WorkingDirectory=/home/pldt-wifi/rpi-device-wifi-box
 Environment=PYTHONUNBUFFERED=1
-Environment=DJANGO_SETTINGS_MODULE=piso_wifi.settings
+Environment=DJANGO_SETTINGS_MODULE=core.settings
 ExecStart=/home/pldt-wifi/rpi-device-wifi-box/venv/bin/python manage.py led_service --daemon
 Restart=always
 RestartSec=10

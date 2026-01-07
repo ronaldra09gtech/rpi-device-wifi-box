@@ -50,21 +50,47 @@ class DeviceConfigViewSet(viewsets.ModelViewSet):
         """Apply WiFi settings to hostapd"""
         config = self.get_object()
         try:
-            # Update hostapd configuration
-            hostapd_config = f"""interface=wlan0
+            # Base hostapd configuration
+            hostapd_config = f"""# Piso WiFi Hotspot Configuration
+interface=wlan0
 driver=nl80211
 ssid={config.wifi_ssid}
 hw_mode=g
 channel={config.wifi_channel}
-wmm_enabled=0
-macaddr_acl=0
-auth_algs=1
+country_code=PH
+
+# 802.11n for better speed
+ieee80211n=1
+wmm_enabled=1
+
+# Broadcast SSID
 ignore_broadcast_ssid={'1' if config.wifi_hidden else '0'}
+
+# Max clients
+max_num_sta={config.max_clients}
+
+# Logging
+logger_syslog=-1
+logger_syslog_level=2
+"""
+            # Add security configuration based on wifi_password_enabled
+            if config.wifi_password_enabled and config.wifi_password:
+                # WPA2 secured network
+                hostapd_config += f"""
+# WPA2 Security
+auth_algs=1
 wpa=2
-wpa_passphrase={config.wifi_password or 'defaultpass123'}
 wpa_key_mgmt=WPA-PSK
-wpa_pairwise=TKIP
+wpa_pairwise=CCMP
 rsn_pairwise=CCMP
+wpa_passphrase={config.wifi_password}
+"""
+            else:
+                # Open network (captive portal handles auth)
+                hostapd_config += """
+# Open network (captive portal handles auth)
+auth_algs=1
+wpa=0
 """
             with open('/tmp/hostapd.conf.new', 'w') as f:
                 f.write(hostapd_config)
@@ -73,9 +99,79 @@ rsn_pairwise=CCMP
             subprocess.run(['sudo', 'cp', '/tmp/hostapd.conf.new', '/etc/hostapd/hostapd.conf'], check=True)
             subprocess.run(['sudo', 'systemctl', 'restart', 'hostapd'], check=True)
 
-            return Response({'status': 'success', 'message': 'WiFi settings applied'})
+            security_mode = 'WPA2' if (config.wifi_password_enabled and config.wifi_password) else 'Open'
+            return Response({'status': 'success', 'message': f'WiFi settings applied ({security_mode} network)'})
         except Exception as e:
             return Response({'status': 'error', 'message': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    @action(detail=False, methods=['post'])
+    def run_speedtest(self, request):
+        """Run speedtest and update bandwidth"""
+        import speedtest as st_module
+        from decimal import Decimal
+
+        config = self.get_object()
+
+        try:
+            # Initialize speedtest
+            st = st_module.Speedtest()
+            st.get_best_server()
+            st.download()
+            st.upload()
+
+            # Get results
+            results = st.results.dict()
+
+            # Convert bits per second to Mbps
+            download_mbps = Decimal(str(results['download'] / 1_000_000)).quantize(Decimal('0.01'))
+            upload_mbps = Decimal(str(results['upload'] / 1_000_000)).quantize(Decimal('0.01'))
+            ping_ms = Decimal(str(results['ping'])).quantize(Decimal('0.01'))
+            server_name = f"{results['server']['sponsor']} ({results['server']['name']})"
+
+            # Update config
+            config.speedtest_last_download = download_mbps
+            config.speedtest_last_upload = upload_mbps
+            config.speedtest_last_ping = ping_ms
+            config.speedtest_last_run = timezone.now()
+            config.speedtest_server = server_name
+
+            # Update source bandwidth with download speed
+            config.source_bandwidth_mbps = download_mbps
+            config.save()
+
+            return Response({
+                'status': 'success',
+                'message': 'Speedtest completed',
+                'data': {
+                    'download_mbps': float(download_mbps),
+                    'upload_mbps': float(upload_mbps),
+                    'ping_ms': float(ping_ms),
+                    'server': server_name,
+                    'timestamp': config.speedtest_last_run.isoformat()
+                }
+            })
+
+        except Exception as e:
+            return Response({
+                'status': 'error',
+                'message': str(e)
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    @action(detail=False, methods=['get'])
+    def speedtest_status(self, request):
+        """Get current speedtest status and results"""
+        config = self.get_object()
+
+        return Response({
+            'auto_enabled': config.speedtest_auto_enabled,
+            'interval_minutes': config.speedtest_interval_minutes,
+            'last_download': float(config.speedtest_last_download) if config.speedtest_last_download else None,
+            'last_upload': float(config.speedtest_last_upload) if config.speedtest_last_upload else None,
+            'last_ping': float(config.speedtest_last_ping) if config.speedtest_last_ping else None,
+            'last_run': config.speedtest_last_run.isoformat() if config.speedtest_last_run else None,
+            'server': config.speedtest_server,
+            'source_bandwidth_mbps': float(config.source_bandwidth_mbps)
+        })
 
     @action(detail=True, methods=['post'])
     def restart_services(self, request, pk=None):

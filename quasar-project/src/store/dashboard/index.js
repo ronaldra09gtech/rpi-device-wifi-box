@@ -266,6 +266,24 @@ const actions = {
     })
   },
 
+  async runSpeedtest({ dispatch, rootGetters }) {
+    const token = rootGetters['auth/token']
+    const response = await api.post('/api/dashboard/config/run_speedtest/', {}, {
+      headers: { Authorization: `Bearer ${token}` },
+      timeout: 130000 // 130 seconds timeout for speedtest
+    })
+    dispatch('fetchConfig')
+    return response.data
+  },
+
+  async fetchSpeedtestStatus({ rootGetters }) {
+    const token = rootGetters['auth/token']
+    const response = await api.get('/api/dashboard/config/speedtest_status/', {
+      headers: { Authorization: `Bearer ${token}` }
+    })
+    return response.data
+  },
+
   async fetchAnalytics({ commit, rootGetters }, params = {}) {
     commit('SET_LOADING', true)
     try {

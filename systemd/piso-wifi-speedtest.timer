@@ -1,0 +1,15 @@
+[Unit]
+Description=Run Piso WiFi Speedtest Hourly
+Requires=piso-wifi-speedtest.service
+
+[Timer]
+# Run every hour
+OnCalendar=hourly
+# Add random delay up to 5 minutes to avoid all devices testing at same time
+RandomizedDelaySec=300
+# Run speedtest shortly after boot
+OnBootSec=2min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

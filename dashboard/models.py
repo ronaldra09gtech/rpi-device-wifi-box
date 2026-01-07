@@ -13,6 +13,7 @@ class DeviceConfig(models.Model):
 
     # WiFi settings
     wifi_ssid = models.CharField(max_length=32, default='PISO_WIFI')
+    wifi_password_enabled = models.BooleanField(default=True, help_text='Enable WPA2 password protection')
     wifi_password = models.CharField(max_length=63, blank=True, null=True)
     wifi_channel = models.IntegerField(default=6)
     wifi_hidden = models.BooleanField(default=False)
@@ -37,6 +38,19 @@ class DeviceConfig(models.Model):
     qos_gaming_priority = models.BooleanField(default=True, help_text='Prioritize gaming traffic')
     qos_video_priority = models.BooleanField(default=True, help_text='Prioritize video streaming')
     qos_voip_priority = models.BooleanField(default=True, help_text='Prioritize VoIP traffic')
+
+    # Load Balancing Settings
+    load_balancing_enabled = models.BooleanField(default=True, help_text='Enable equal bandwidth distribution among active clients')
+    source_bandwidth_mbps = models.DecimalField(max_digits=6, decimal_places=2, default=20.0, help_text='Total available bandwidth from eth0 in Mbps')
+
+    # Speedtest Settings (for dynamic bandwidth)
+    speedtest_auto_enabled = models.BooleanField(default=True, help_text='Automatically run speedtest to detect bandwidth')
+    speedtest_interval_minutes = models.IntegerField(default=60, help_text='How often to run speedtest (in minutes)')
+    speedtest_last_download = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True, help_text='Last speedtest download speed in Mbps')
+    speedtest_last_upload = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True, help_text='Last speedtest upload speed in Mbps')
+    speedtest_last_ping = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True, help_text='Last speedtest ping in ms')
+    speedtest_last_run = models.DateTimeField(null=True, blank=True, help_text='When the last speedtest was run')
+    speedtest_server = models.CharField(max_length=200, blank=True, help_text='Speedtest server used')
 
     # Content Filtering
     content_filter_enabled = models.BooleanField(default=False)

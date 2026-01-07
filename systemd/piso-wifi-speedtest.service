@@ -1,0 +1,17 @@
+[Unit]
+Description=Piso WiFi Speedtest Service
+After=network-online.target piso-wifi-django.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=pldt-wifi
+Group=pldt-wifi
+WorkingDirectory=/home/pldt-wifi/rpi-device-wifi-box
+ExecStart=/home/pldt-wifi/rpi-device-wifi-box/venv/bin/python manage.py run_speedtest
+TimeoutStartSec=180
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

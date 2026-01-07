@@ -8,15 +8,30 @@
       </div>
     </div>
 
+    <!-- Unsaved Changes Banner -->
+    <q-banner v-if="hasUnsavedChanges" class="bg-warning-1 text-warning-9 q-mb-md unsaved-banner" rounded>
+      <template v-slot:avatar>
+        <q-icon name="warning" color="warning" />
+      </template>
+      <div class="text-body2">You have unsaved changes</div>
+      <template v-slot:action>
+        <q-btn flat color="warning" label="Discard" @click="discardChanges" />
+        <q-btn color="warning" label="Save" @click="saveConfig" :loading="saving" />
+      </template>
+    </q-banner>
+
     <!-- Settings Tabs -->
     <q-card class="modern-card">
       <q-tabs
         v-model="activeTab"
         dense
-        class="text-grey-7"
+        class="text-grey-7 settings-tabs"
         active-color="primary"
         indicator-color="primary"
         align="left"
+        narrow-indicator
+        mobile-arrows
+        outside-arrows
       >
         <q-tab name="device" label="Device" icon="devices" />
         <q-tab name="wifi" label="WiFi" icon="wifi" />
@@ -207,7 +222,24 @@
                   </q-input>
                 </div>
                 <div class="setting-item">
-                  <div class="text-caption text-grey-7 q-mb-xs">Password</div>
+                  <div class="toggle-setting">
+                    <q-toggle
+                      v-model="config.wifi_password_enabled"
+                      aria-label="Toggle WiFi password protection"
+                      color="primary"
+                      keep-color
+                    />
+                    <div class="toggle-label">
+                      <div class="text-body2 text-weight-medium">Password Protection</div>
+                      <div class="text-caption" :class="config.wifi_password_enabled ? 'text-positive' : 'text-warning'">
+                        <q-icon :name="config.wifi_password_enabled ? 'lock' : 'lock_open'" size="14px" class="q-mr-xs" />
+                        {{ config.wifi_password_enabled ? 'Network is SECURED with WPA2 password' : 'Network is OPEN - no password required' }}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="setting-item" v-if="config.wifi_password_enabled">
+                  <div class="text-caption text-grey-7 q-mb-xs">Password <span class="text-negative">*</span></div>
                   <q-input
                     v-model="config.wifi_password"
                     :type="showPassword ? 'text' : 'password'"
@@ -215,24 +247,30 @@
                     dense
                     class="modern-input"
                     :rules="[
+                      val => !!val || 'Password is required when protection is enabled',
                       val => !val || val.length >= 8 || 'Minimum 8 characters for WPA2',
                       val => !val || val.length <= 63 || 'Maximum 63 characters'
                     ]"
                     aria-label="WiFi password"
-                    hint="Leave empty to use existing password"
+                    hint="WPA2 password (8-63 characters)"
                     lazy-rules
                   >
                     <template v-slot:prepend>
                       <q-icon name="lock" color="grey-6" />
                     </template>
                     <template v-slot:append>
-                      <q-icon
-                        :name="showPassword ? 'visibility_off' : 'visibility'"
-                        class="cursor-pointer"
+                      <q-btn
+                        flat
+                        round
+                        dense
+                        :icon="showPassword ? 'visibility_off' : 'visibility'"
+                        :color="showPassword ? 'primary' : 'grey-6'"
                         @click="showPassword = !showPassword"
-                        role="button"
                         :aria-label="showPassword ? 'Hide password' : 'Show password'"
-                      />
+                        tabindex="0"
+                      >
+                        <q-tooltip>{{ showPassword ? 'Hide password' : 'Show password' }}</q-tooltip>
+                      </q-btn>
                     </template>
                   </q-input>
                 </div>
@@ -257,15 +295,20 @@
                   </q-select>
                 </div>
                 <div class="setting-item">
-                  <q-toggle
-                    v-model="config.wifi_hidden"
-                    label="Hide SSID (Hidden Network)"
-                    aria-label="Toggle hidden network"
-                  >
-                    <q-tooltip>When enabled, network won't appear in WiFi scans</q-tooltip>
-                  </q-toggle>
-                  <div class="text-caption text-grey-6 q-mt-xs">
-                    {{ config.wifi_hidden ? 'Network will not be visible in WiFi scans' : 'Network will be visible to all devices' }}
+                  <div class="toggle-setting">
+                    <q-toggle
+                      v-model="config.wifi_hidden"
+                      aria-label="Toggle hidden network"
+                      color="primary"
+                      keep-color
+                    />
+                    <div class="toggle-label">
+                      <div class="text-body2 text-weight-medium">Hide SSID (Hidden Network)</div>
+                      <div class="text-caption" :class="config.wifi_hidden ? 'text-primary' : 'text-grey-6'">
+                        <q-icon :name="config.wifi_hidden ? 'visibility_off' : 'visibility'" size="14px" class="q-mr-xs" />
+                        {{ config.wifi_hidden ? 'Network is HIDDEN - will not appear in WiFi scans' : 'Network is VISIBLE to all devices' }}
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -281,6 +324,15 @@
                 <p class="text-body2 text-grey-7">
                   <strong>Recommended:</strong> Use channels 1, 6, or 11 for best performance
                   in most environments.
+                </p>
+              </div>
+
+              <div v-if="!config.wifi_password_enabled" class="wifi-warning-card q-mt-md">
+                <q-icon name="warning" size="24px" color="warning" class="q-mb-md" />
+                <div class="text-subtitle2 text-weight-bold q-mb-sm">Open Network Warning</div>
+                <p class="text-body2 text-grey-8">
+                  <strong>Security Risk:</strong> An open network allows anyone to connect without a password.
+                  This is suitable for public hotspots but may pose security risks.
                 </p>
               </div>
             </div>
@@ -442,6 +494,138 @@
               </div>
             </div>
           </div>
+
+          <q-separator class="q-my-lg" />
+
+          <!-- Load Balancing Section -->
+          <div class="row q-col-gutter-lg">
+            <div class="col-12 col-md-6">
+              <div class="text-subtitle1 text-weight-bold text-grey-9 q-mb-md">Load Balancing</div>
+              <div class="settings-form">
+                <div class="setting-item">
+                  <div class="toggle-setting">
+                    <q-toggle
+                      v-model="config.load_balancing_enabled"
+                      aria-label="Toggle load balancing"
+                      color="primary"
+                      keep-color
+                    />
+                    <div class="toggle-label">
+                      <div class="text-body2 text-weight-medium">Enable Load Balancing</div>
+                      <div class="text-caption" :class="config.load_balancing_enabled ? 'text-positive' : 'text-grey-6'">
+                        <q-icon :name="config.load_balancing_enabled ? 'balance' : 'block'" size="14px" class="q-mr-xs" />
+                        {{ config.load_balancing_enabled ? 'Bandwidth is distributed equally among active clients' : 'Load balancing is disabled' }}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="setting-item" v-if="config.load_balancing_enabled">
+                  <div class="toggle-setting">
+                    <q-toggle
+                      v-model="config.speedtest_auto_enabled"
+                      aria-label="Toggle auto speedtest"
+                      color="primary"
+                      keep-color
+                    />
+                    <div class="toggle-label">
+                      <div class="text-body2 text-weight-medium">Auto Speedtest</div>
+                      <div class="text-caption text-grey-6">
+                        Automatically detect bandwidth every hour
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div v-if="config.load_balancing_enabled" class="speedtest-results q-mt-md">
+                  <div class="text-caption text-weight-bold text-grey-7 q-mb-sm">
+                    <q-icon name="speed" size="16px" class="q-mr-xs" />
+                    Current Bandwidth (from Speedtest)
+                  </div>
+                  <div class="speedtest-stats">
+                    <div class="stat-item">
+                      <q-icon name="download" color="positive" size="20px" />
+                      <div class="stat-value text-positive">{{ config.speedtest_last_download || config.source_bandwidth_mbps || '—' }}</div>
+                      <div class="stat-label">Download Mbps</div>
+                    </div>
+                    <div class="stat-item">
+                      <q-icon name="upload" color="info" size="20px" />
+                      <div class="stat-value text-info">{{ config.speedtest_last_upload || '—' }}</div>
+                      <div class="stat-label">Upload Mbps</div>
+                    </div>
+                    <div class="stat-item">
+                      <q-icon name="timer" color="warning" size="20px" />
+                      <div class="stat-value text-warning">{{ config.speedtest_last_ping || '—' }}</div>
+                      <div class="stat-label">Ping ms</div>
+                    </div>
+                  </div>
+                  <div class="text-caption text-grey-5 q-mt-sm" v-if="config.speedtest_last_run">
+                    Last test: {{ formatSpeedtestTime(config.speedtest_last_run) }}
+                    <span v-if="config.speedtest_server"> | {{ config.speedtest_server }}</span>
+                  </div>
+                  <div class="q-mt-md">
+                    <q-btn
+                      color="primary"
+                      icon="speed"
+                      label="Run Speedtest Now"
+                      :loading="runningSpeedtest"
+                      @click="handleRunSpeedtest"
+                      size="sm"
+                      class="btn-modern"
+                    />
+                  </div>
+                </div>
+
+                <div v-if="config.load_balancing_enabled" class="load-balance-preview q-mt-md">
+                  <div class="text-caption text-grey-7 q-mb-sm">Speed Distribution Preview</div>
+                  <div class="preview-grid">
+                    <div class="preview-item">
+                      <div class="preview-value">{{ config.speedtest_last_download || config.source_bandwidth_mbps || 20 }} Mbps</div>
+                      <div class="preview-label">Total Bandwidth</div>
+                    </div>
+                    <div class="preview-item">
+                      <div class="preview-value">÷</div>
+                      <div class="preview-label">&nbsp;</div>
+                    </div>
+                    <div class="preview-item">
+                      <div class="preview-value">{{ activeClientCount || 1 }}</div>
+                      <div class="preview-label">Active Clients</div>
+                    </div>
+                    <div class="preview-item">
+                      <div class="preview-value">=</div>
+                      <div class="preview-label">&nbsp;</div>
+                    </div>
+                    <div class="preview-item highlight">
+                      <div class="preview-value">{{ calculatePerClientSpeed }} Mbps</div>
+                      <div class="preview-label">Per Client</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="col-12 col-md-6">
+              <div class="load-balance-info-card">
+                <q-icon name="balance" size="32px" color="info" class="q-mb-md" />
+                <div class="text-subtitle2 text-weight-bold q-mb-sm">About Load Balancing</div>
+                <p class="text-body2 text-grey-7">
+                  Load balancing ensures fair bandwidth distribution among all active clients
+                  with valid time sessions.
+                </p>
+                <p class="text-body2 text-grey-7">
+                  <strong>How it works:</strong> The total bandwidth from eth0 is divided equally
+                  among all connected clients with active time remaining.
+                </p>
+                <p class="text-body2 text-grey-7">
+                  <strong>Dynamic Bandwidth:</strong> When auto speedtest is enabled, the system
+                  runs a speedtest every hour to detect actual available bandwidth.
+                </p>
+                <p class="text-body2 text-grey-7 q-mb-none">
+                  <strong>Example:</strong> 20 Mbps ÷ 4 active clients = 5 Mbps per client
+                </p>
+              </div>
+            </div>
+          </div>
+
           <div class="q-mt-lg">
             <q-btn color="primary" label="Save QoS Settings" icon="save" @click="saveConfig" :loading="saving" class="btn-modern" />
           </div>
@@ -515,8 +699,13 @@
                 rows="8"
                 class="modern-input"
                 placeholder="example.com&#10;another-site.com&#10;# Comments start with #"
-                hint="Enter one domain per line"
+                hint="Enter one domain per line. Enable Content Filtering to edit."
+                :readonly="!config.content_filter_enabled"
               />
+              <div v-if="!config.content_filter_enabled" class="text-caption text-warning q-mt-sm">
+                <q-icon name="info" size="14px" class="q-mr-xs" />
+                Enable Content Filtering above to add custom blocked domains
+              </div>
             </div>
           </div>
           <div class="q-mt-lg">
@@ -810,22 +999,9 @@
               </q-td>
             </template>
 
-            <template v-slot:body-cell-plan_type="props">
-              <q-td :props="props">
-                <q-chip
-                  :color="getPlanTypeColor(props.row.plan_type)"
-                  text-color="white"
-                  size="sm"
-                >
-                  {{ props.row.plan_type }}
-                </q-chip>
-              </q-td>
-            </template>
-
             <template v-slot:body-cell-duration="props">
               <q-td :props="props">
-                <span v-if="props.row.plan_type === 'data'">{{ props.row.data_limit_mb }} MB</span>
-                <span v-else>{{ props.row.duration_minutes }} min</span>
+                <span>{{ formatDuration(props.row.duration_minutes) }}</span>
               </q-td>
             </template>
 
@@ -911,47 +1087,20 @@
                 />
               </div>
               <div class="col-6">
-                <div class="text-caption text-grey-7 q-mb-xs">Plan Type <span class="text-negative">*</span></div>
-                <q-select
-                  v-model="planForm.plan_type"
-                  :options="planTypeOptions"
-                  emit-value
-                  map-options
+                <div class="text-caption text-grey-7 q-mb-xs">Duration (minutes) <span class="text-negative">*</span></div>
+                <q-input
+                  v-model.number="planForm.duration_minutes"
+                  type="number"
                   outlined
                   dense
                   class="modern-input"
-                  aria-label="Plan type"
+                  :rules="[val => val > 0 || 'Duration must be greater than 0', val => val <= 10080 || 'Max 7 days (10080 min)']"
+                  aria-label="Duration in minutes"
                   aria-required="true"
+                  lazy-rules
+                  hint="e.g., 60 = 1 hour, 1440 = 1 day"
                 />
               </div>
-            </div>
-            <div v-if="planForm.plan_type !== 'data'" class="q-mb-md">
-              <div class="text-caption text-grey-7 q-mb-xs">Duration (minutes) <span class="text-negative">*</span></div>
-              <q-input
-                v-model.number="planForm.duration_minutes"
-                type="number"
-                outlined
-                dense
-                class="modern-input"
-                :rules="[val => val > 0 || 'Duration must be greater than 0', val => val <= 10080 || 'Max 7 days (10080 min)']"
-                aria-label="Duration in minutes"
-                aria-required="true"
-                lazy-rules
-              />
-            </div>
-            <div v-if="planForm.plan_type === 'data'" class="q-mb-md">
-              <div class="text-caption text-grey-7 q-mb-xs">Data Limit (MB) <span class="text-negative">*</span></div>
-              <q-input
-                v-model.number="planForm.data_limit_mb"
-                type="number"
-                outlined
-                dense
-                class="modern-input"
-                :rules="[val => val > 0 || 'Data limit must be greater than 0', val => val <= 102400 || 'Max 100 GB']"
-                aria-label="Data limit in megabytes"
-                aria-required="true"
-                lazy-rules
-              />
             </div>
           </q-form>
         </q-card-section>
@@ -984,6 +1133,7 @@ export default {
     return {
       activeTab: 'device',
       config: {},
+      originalConfig: {},
       saving: false,
       applying: false,
       restartingServices: false,
@@ -992,8 +1142,7 @@ export default {
       planColumns: [
         { name: 'name', label: 'Plan', field: 'name', align: 'left' },
         { name: 'price_peso', label: 'Price', field: 'price_peso', align: 'left' },
-        { name: 'plan_type', label: 'Type', field: 'plan_type', align: 'center' },
-        { name: 'duration', label: 'Duration/Data', field: 'duration_minutes', align: 'center' },
+        { name: 'duration', label: 'Duration', field: 'duration_minutes', align: 'center' },
         { name: 'is_active', label: 'Active', field: 'is_active', align: 'center' },
         { name: 'is_default', label: 'Default', field: 'is_default', align: 'center' },
         { name: 'actions', label: 'Actions', field: 'actions', align: 'center' }
@@ -1001,19 +1150,14 @@ export default {
       planDialog: false,
       editingPlan: null,
       savingPlan: false,
+      runningSpeedtest: false,
       planForm: {
         name: '',
         description: '',
         price_peso: 5,
         plan_type: 'time',
-        duration_minutes: 60,
-        data_limit_mb: 1024
+        duration_minutes: 60
       },
-      planTypeOptions: [
-        { label: 'Time-based', value: 'time' },
-        { label: 'Data-based', value: 'data' },
-        { label: 'Unlimited', value: 'unlimited' }
-      ],
       defaultPlanId: null,
       // Remote Management
       remoteConfig: {
@@ -1046,11 +1190,28 @@ export default {
   },
 
   computed: {
-    ...mapGetters('dashboard', ['ratePlans', 'loading'])
+    ...mapGetters('dashboard', ['ratePlans', 'loading']),
+
+    hasUnsavedChanges() {
+      return JSON.stringify(this.config) !== JSON.stringify(this.originalConfig)
+    },
+
+    activeClientCount() {
+      // Get from store if available, otherwise default to 1
+      return this.$store.state.dashboard?.summary?.active_sessions || 1
+    },
+
+    calculatePerClientSpeed() {
+      // Use speedtest download speed if available, otherwise use configured bandwidth
+      const bandwidth = parseFloat(this.config.speedtest_last_download) || parseFloat(this.config.source_bandwidth_mbps) || 20
+      const clients = this.activeClientCount || 1
+      const perClient = bandwidth / clients
+      return perClient.toFixed(2)
+    }
   },
 
   methods: {
-    ...mapActions('dashboard', ['fetchConfig', 'updateConfig', 'applyWifiSettings', 'fetchRatePlans', 'createRatePlan', 'updateRatePlan', 'deleteRatePlan']),
+    ...mapActions('dashboard', ['fetchConfig', 'updateConfig', 'applyWifiSettings', 'fetchRatePlans', 'createRatePlan', 'updateRatePlan', 'deleteRatePlan', 'runSpeedtest']),
 
     // Validation helper
     isValidIP(ip) {
@@ -1064,17 +1225,45 @@ export default {
     async loadConfig() {
       await this.fetchConfig()
       this.config = { ...this.$store.state.dashboard.config }
+      this.originalConfig = JSON.parse(JSON.stringify(this.config))
       const defaultPlan = this.ratePlans.find(p => p.is_default)
       if (defaultPlan) this.defaultPlanId = defaultPlan.id
+    },
+
+    discardChanges() {
+      this.$q.dialog({
+        title: 'Discard Changes',
+        message: 'Are you sure you want to discard all unsaved changes?',
+        cancel: { label: 'Keep Editing', flat: true },
+        ok: { label: 'Discard', color: 'negative' },
+        persistent: true
+      }).onOk(() => {
+        this.config = JSON.parse(JSON.stringify(this.originalConfig))
+        this.$q.notify({ type: 'info', message: 'Changes discarded', icon: 'undo', position: 'top' })
+      })
     },
 
     async saveConfig() {
       this.saving = true
       try {
         await this.updateConfig(this.config)
-        this.$q.notify({ type: 'positive', message: 'Settings saved successfully', icon: 'check_circle' })
+        this.originalConfig = JSON.parse(JSON.stringify(this.config))
+        this.$q.notify({
+          type: 'positive',
+          message: 'Settings saved successfully',
+          icon: 'check_circle',
+          position: 'top'
+        })
       } catch (error) {
-        this.$q.notify({ type: 'negative', message: 'Failed to save settings' })
+        const errorMsg = error.response?.data?.detail || error.response?.data?.message || error.message
+        this.$q.notify({
+          type: 'negative',
+          message: 'Failed to save settings',
+          caption: errorMsg || 'Please check your input and try again',
+          icon: 'error',
+          position: 'top',
+          timeout: 5000
+        })
       } finally {
         this.saving = false
       }
@@ -1085,29 +1274,88 @@ export default {
         title: 'Restart WiFi Access Point',
         message: 'This will restart the WiFi access point. All connected clients will be temporarily disconnected. Continue?',
         cancel: { label: 'Cancel', flat: true },
-        ok: { label: 'Restart', color: 'warning' },
+        ok: { label: 'Restart WiFi', color: 'warning', icon: 'restart_alt' },
         persistent: true
       }).onOk(async () => {
         this.applying = true
         try {
           await this.saveConfig()
           await this.$store.dispatch('dashboard/applyWifiSettings')
-          this.$q.notify({ type: 'positive', message: 'WiFi settings applied. AP is restarting...', icon: 'check_circle' })
+          this.$q.notify({
+            type: 'positive',
+            message: 'WiFi settings applied successfully',
+            caption: 'Access point is restarting. Clients will reconnect shortly.',
+            icon: 'check_circle',
+            position: 'top',
+            timeout: 5000
+          })
         } catch (error) {
-          this.$q.notify({ type: 'negative', message: 'Failed to apply WiFi settings' })
+          const errorMsg = error.response?.data?.detail || error.response?.data?.message || error.message
+          this.$q.notify({
+            type: 'negative',
+            message: 'Failed to apply WiFi settings',
+            caption: errorMsg || 'Please try again or check system logs',
+            icon: 'error',
+            position: 'top',
+            timeout: 5000
+          })
         } finally {
           this.applying = false
         }
       })
     },
 
-    getPlanTypeColor(type) {
-      const colors = {
-        time: 'primary',
-        data: 'info',
-        unlimited: 'positive'
+    formatDuration(minutes) {
+      if (!minutes) return '0 min'
+      if (minutes < 60) return `${minutes} min`
+      if (minutes < 1440) {
+        const hours = Math.floor(minutes / 60)
+        const mins = minutes % 60
+        return mins > 0 ? `${hours}h ${mins}m` : `${hours} hour${hours > 1 ? 's' : ''}`
       }
-      return colors[type] || 'grey'
+      const days = Math.floor(minutes / 1440)
+      const remainingHours = Math.floor((minutes % 1440) / 60)
+      return remainingHours > 0 ? `${days}d ${remainingHours}h` : `${days} day${days > 1 ? 's' : ''}`
+    },
+
+    formatSpeedtestTime(timestamp) {
+      if (!timestamp) return ''
+      const date = new Date(timestamp)
+      const now = new Date()
+      const diffMs = now - date
+      const diffMins = Math.floor(diffMs / 60000)
+      if (diffMins < 1) return 'just now'
+      if (diffMins < 60) return `${diffMins} min ago`
+      const diffHours = Math.floor(diffMins / 60)
+      if (diffHours < 24) return `${diffHours} hour${diffHours > 1 ? 's' : ''} ago`
+      const diffDays = Math.floor(diffHours / 24)
+      return `${diffDays} day${diffDays > 1 ? 's' : ''} ago`
+    },
+
+    async handleRunSpeedtest() {
+      this.runningSpeedtest = true
+      try {
+        const result = await this.runSpeedtest()
+        this.$q.notify({
+          type: 'positive',
+          message: 'Speedtest completed',
+          caption: `Download: ${result.data.download_mbps} Mbps | Upload: ${result.data.upload_mbps} Mbps`,
+          icon: 'speed',
+          position: 'top'
+        })
+        // Reload config to get updated values
+        await this.loadConfig()
+      } catch (err) {
+        this.$q.notify({
+          type: 'negative',
+          message: 'Speedtest failed',
+          caption: err.response?.data?.message || 'Could not complete speedtest',
+          icon: 'error',
+          position: 'top'
+        })
+      } finally {
+        this.runningSpeedtest = false
+      }
     },
 
     showAddPlanDialog() {
@@ -1117,8 +1365,7 @@ export default {
         description: '',
         price_peso: 5,
         plan_type: 'time',
-        duration_minutes: 60,
-        data_limit_mb: 1024
+        duration_minutes: 60
       }
       this.planDialog = true
     },
@@ -1410,6 +1657,24 @@ export default {
       },
       immediate: true
     }
+  },
+
+  beforeRouteLeave(to, from, next) {
+    if (this.hasUnsavedChanges) {
+      this.$q.dialog({
+        title: 'Unsaved Changes',
+        message: 'You have unsaved changes. Do you want to leave without saving?',
+        cancel: { label: 'Stay', flat: true },
+        ok: { label: 'Leave', color: 'negative' },
+        persistent: true
+      }).onOk(() => {
+        next()
+      }).onCancel(() => {
+        next(false)
+      })
+    } else {
+      next()
+    }
   }
 }
 </script>
@@ -1419,6 +1684,41 @@ export default {
   border-radius: 16px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
   border: 1px solid rgba(0, 0, 0, 0.05);
+}
+
+.unsaved-banner {
+  border: 1px solid #f59e0b;
+  background: #fffbeb !important;
+}
+
+.settings-tabs {
+  :deep(.q-tabs__content) {
+    overflow-x: auto;
+  }
+
+  :deep(.q-tab) {
+    padding: 0 16px;
+    min-width: auto;
+
+    @media (max-width: 768px) {
+      padding: 0 12px;
+      font-size: 12px;
+    }
+  }
+
+  :deep(.q-tab__icon) {
+    @media (max-width: 768px) {
+      display: none;
+    }
+  }
+}
+
+@media (max-width: 600px) {
+  .settings-tabs {
+    :deep(.q-tab__label) {
+      font-size: 11px;
+    }
+  }
 }
 
 .btn-modern {
@@ -1460,6 +1760,26 @@ export default {
   // Individual setting item styling
 }
 
+.toggle-setting {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 16px;
+  background: #f8fafc;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  transition: all 0.2s ease;
+
+  &:hover {
+    border-color: #cbd5e1;
+    background: #f1f5f9;
+  }
+
+  .toggle-label {
+    flex: 1;
+  }
+}
+
 .wifi-info-card {
   background: #f0f9ff;
   border: 1px solid #bae6fd;
@@ -1472,6 +1792,17 @@ export default {
     &:last-child {
       margin-bottom: 0;
     }
+  }
+}
+
+.wifi-warning-card {
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  border-radius: 12px;
+  padding: 20px;
+
+  p {
+    margin: 0;
   }
 }
 
@@ -1514,6 +1845,93 @@ export default {
 
     &:last-child {
       margin-bottom: 0;
+    }
+  }
+}
+
+.load-balance-info-card {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 12px;
+  padding: 20px;
+
+  p {
+    margin: 0 0 12px;
+
+    &:last-child {
+      margin-bottom: 0;
+    }
+  }
+}
+
+.load-balance-preview {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 16px;
+}
+
+.speedtest-results {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 16px;
+}
+
+.speedtest-stats {
+  display: flex;
+  gap: 16px;
+  justify-content: space-around;
+
+  .stat-item {
+    text-align: center;
+    flex: 1;
+
+    .stat-value {
+      font-size: 24px;
+      font-weight: 700;
+      margin: 4px 0;
+    }
+
+    .stat-label {
+      font-size: 11px;
+      color: #64748b;
+    }
+  }
+}
+
+.preview-grid {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.preview-item {
+  text-align: center;
+  flex: 1;
+  min-width: 60px;
+
+  .preview-value {
+    font-size: 18px;
+    font-weight: 700;
+    color: #1e293b;
+  }
+
+  .preview-label {
+    font-size: 11px;
+    color: #64748b;
+    margin-top: 4px;
+  }
+
+  &.highlight {
+    background: #dbeafe;
+    border-radius: 8px;
+    padding: 8px;
+
+    .preview-value {
+      color: #1d4ed8;
     }
   }
 }

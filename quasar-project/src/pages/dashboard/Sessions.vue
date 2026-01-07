@@ -250,9 +250,22 @@
 
         <template v-slot:no-data>
           <div class="empty-state q-py-xl">
-            <q-icon name="wifi_off" size="64px" color="grey-4" />
-            <div class="text-h6 text-grey-6 q-mt-md">No Sessions Found</div>
-            <div class="text-body2 text-grey-5">There are no sessions matching your filters</div>
+            <div class="empty-state-icon">
+              <q-icon name="wifi_off" size="64px" color="grey-4" />
+            </div>
+            <div class="text-h6 text-grey-7 q-mt-md">No Sessions Found</div>
+            <div class="text-body2 text-grey-5 q-mb-md" style="max-width: 320px; margin: 0 auto;">
+              {{ statusFilter ? 'No sessions match your current filter. Try adjusting the filter or clear it to see all sessions.' : 'Sessions will appear here when customers connect to your WiFi network.' }}
+            </div>
+            <q-btn
+              v-if="statusFilter"
+              outline
+              color="primary"
+              icon="filter_alt_off"
+              label="Clear Filter"
+              @click="statusFilter = null; applyFilters()"
+              class="btn-modern"
+            />
           </div>
         </template>
       </q-table>
@@ -612,7 +625,18 @@ export default {
 
 .empty-state {
   text-align: center;
-  padding: 48px 16px;
+  padding: 64px 24px;
+
+  .empty-state-icon {
+    width: 100px;
+    height: 100px;
+    margin: 0 auto 16px;
+    background: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
 }
 
 .session-info {

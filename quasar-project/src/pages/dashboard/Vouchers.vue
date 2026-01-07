@@ -132,10 +132,16 @@
         :columns="columns"
         row-key="id"
         :loading="loading"
-        :pagination="{ rowsPerPage: 15 }"
+        v-model:pagination="pagination"
         flat
         class="modern-table"
+        :rows-per-page-options="[10, 15, 25, 50]"
       >
+        <template v-slot:top-right>
+          <div class="text-caption text-grey-6">
+            Showing {{ paginationInfo }}
+          </div>
+        </template>
         <template v-slot:body-cell-code="props">
           <q-td :props="props">
             <div class="voucher-code-cell">
@@ -210,9 +216,26 @@
 
         <template v-slot:no-data>
           <div class="empty-state q-py-xl">
-            <q-icon name="confirmation_number" size="64px" color="grey-4" />
-            <div class="text-h6 text-grey-6 q-mt-md">No Vouchers Found</div>
-            <div class="text-body2 text-grey-5">Generate some vouchers to get started</div>
+            <div class="empty-state-icon">
+              <q-icon name="confirmation_number" size="64px" color="grey-4" />
+            </div>
+            <div class="text-h6 text-grey-7 q-mt-md">No Vouchers Yet</div>
+            <div class="text-body2 text-grey-5 q-mb-lg" style="max-width: 300px; margin: 0 auto;">
+              Generate your first voucher codes to start accepting payments from customers.
+            </div>
+            <q-btn
+              color="primary"
+              icon="add"
+              label="Generate Vouchers"
+              @click="showGenerateDialog"
+              class="btn-modern"
+            />
+            <div class="q-mt-md">
+              <a href="#" class="text-primary text-caption" @click.prevent="showHelp = true">
+                <q-icon name="help_outline" size="14px" class="q-mr-xs" />
+                Learn more about vouchers
+              </a>
+            </div>
           </div>
         </template>
       </q-table>
@@ -243,7 +266,7 @@
 
           <div class="row q-col-gutter-md">
             <div class="col-6">
-              <div class="text-caption text-grey-7 q-mb-xs">Quantity</div>
+              <div class="text-caption text-grey-7 q-mb-xs">Quantity <span class="text-negative">*</span></div>
               <q-input
                 v-model.number="generateForm.quantity"
                 type="number"
@@ -252,6 +275,14 @@
                 min="1"
                 max="100"
                 class="modern-input"
+                :rules="[
+                  val => !!val || 'Quantity is required',
+                  val => val >= 1 || 'Minimum quantity is 1',
+                  val => val <= 100 || 'Maximum quantity is 100'
+                ]"
+                lazy-rules
+                ref="quantityInput"
+                hint="Enter 1-100 vouchers"
               />
             </div>
             <div class="col-6">
@@ -264,6 +295,12 @@
                 min="6"
                 max="16"
                 class="modern-input"
+                :rules="[
+                  val => val >= 6 || 'Minimum length is 6',
+                  val => val <= 16 || 'Maximum length is 16'
+                ]"
+                lazy-rules
+                hint="6-16 characters"
               />
             </div>
           </div>
@@ -385,7 +422,13 @@ export default {
         code_length: 8,
         expires_in_days: 30
       },
-      generatedVouchers: []
+      generatedVouchers: [],
+      pagination: {
+        sortBy: 'created_at',
+        descending: true,
+        page: 1,
+        rowsPerPage: 15
+      }
     }
   },
 
@@ -420,6 +463,14 @@ export default {
 
     expiredCount() {
       return (this.vouchers || []).filter(v => v.status === 'expired').length
+    },
+
+    paginationInfo() {
+      const total = this.filteredVouchers.length
+      if (total === 0) return '0 vouchers'
+      const start = (this.pagination.page - 1) * this.pagination.rowsPerPage + 1
+      const end = Math.min(this.pagination.page * this.pagination.rowsPerPage, total)
+      return `${start}-${end} of ${total} vouchers`
     }
   },
 
@@ -470,8 +521,51 @@ export default {
     },
 
     async handleGenerateVouchers() {
+      // Validate rate plan
       if (!this.generateForm.rate_plan_id) {
-        this.$q.notify({ type: 'warning', message: 'Please select a rate plan', icon: 'warning' })
+        this.$q.notify({
+          type: 'warning',
+          message: 'Please select a rate plan',
+          caption: 'A rate plan is required to generate vouchers',
+          icon: 'warning',
+          position: 'top'
+        })
+        return
+      }
+
+      // Validate quantity
+      const qty = this.generateForm.quantity
+      if (!qty || qty < 1) {
+        this.$q.notify({
+          type: 'negative',
+          message: 'Invalid quantity',
+          caption: 'Quantity must be at least 1',
+          icon: 'error',
+          position: 'top'
+        })
+        return
+      }
+      if (qty > 100) {
+        this.$q.notify({
+          type: 'negative',
+          message: 'Quantity too large',
+          caption: 'Maximum 100 vouchers can be generated at once',
+          icon: 'error',
+          position: 'top'
+        })
+        return
+      }
+
+      // Validate code length
+      const codeLen = this.generateForm.code_length
+      if (codeLen < 6 || codeLen > 16) {
+        this.$q.notify({
+          type: 'negative',
+          message: 'Invalid code length',
+          caption: 'Code length must be between 6 and 16 characters',
+          icon: 'error',
+          position: 'top'
+        })
         return
       }
 
@@ -483,14 +577,29 @@ export default {
         this.generatedDialog = true
         this.$q.notify({
           type: 'positive',
-          message: `Generated ${result.length} vouchers`,
-          icon: 'check_circle'
+          message: `Successfully generated ${result.length} vouchers`,
+          caption: `Plan: ${this.getSelectedPlanName()}`,
+          icon: 'check_circle',
+          position: 'top'
         })
       } catch (error) {
-        this.$q.notify({ type: 'negative', message: 'Failed to generate vouchers' })
+        const errorMsg = error.response?.data?.detail || error.response?.data?.message || error.message
+        this.$q.notify({
+          type: 'negative',
+          message: 'Failed to generate vouchers',
+          caption: errorMsg || 'Please check your input and try again',
+          icon: 'error',
+          position: 'top',
+          timeout: 5000
+        })
       } finally {
         this.generating = false
       }
+    },
+
+    getSelectedPlanName() {
+      const plan = this.ratePlans.find(p => p.id === this.generateForm.rate_plan_id)
+      return plan ? plan.name : 'Unknown'
     },
 
     copyCode(code) {
@@ -611,7 +720,18 @@ export default {
 
 .empty-state {
   text-align: center;
-  padding: 48px 16px;
+  padding: 64px 24px;
+
+  .empty-state-icon {
+    width: 100px;
+    height: 100px;
+    margin: 0 auto 16px;
+    background: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
 }
 
 .quick-quantity-buttons {

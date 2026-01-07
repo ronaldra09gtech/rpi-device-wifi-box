@@ -187,6 +187,7 @@ class DeviceGroupViewSet(viewsets.ModelViewSet):
     queryset = DeviceGroup.objects.all()
     serializer_class = DeviceGroupSerializer
     permission_classes = [permissions.IsAuthenticated]
+    pagination_class = None  # Return array directly for frontend compatibility
 
     @action(detail=True, methods=['get'])
     def devices(self, request, pk=None):
@@ -229,6 +230,7 @@ class LinkedDeviceViewSet(viewsets.ModelViewSet):
     queryset = LinkedDevice.objects.all()
     serializer_class = LinkedDeviceSerializer
     permission_classes = [permissions.IsAuthenticated]
+    pagination_class = None  # Return array directly for frontend compatibility
 
     def create(self, request, *args, **kwargs):
         """Add a new linked device"""
@@ -319,6 +321,7 @@ class ConfigTemplateViewSet(viewsets.ModelViewSet):
     queryset = ConfigTemplate.objects.all()
     serializer_class = ConfigTemplateSerializer
     permission_classes = [permissions.IsAuthenticated]
+    pagination_class = None  # Return array directly for frontend compatibility
 
     @action(detail=False, methods=['post'])
     def create_from_current(self, request):
@@ -370,6 +373,7 @@ class SyncLogViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = SyncLog.objects.all()
     serializer_class = SyncLogSerializer
     permission_classes = [permissions.IsAuthenticated]
+    pagination_class = None  # Return array directly for frontend compatibility
 
     def get_queryset(self):
         queryset = SyncLog.objects.all()
