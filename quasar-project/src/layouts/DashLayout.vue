@@ -22,7 +22,7 @@
         <!-- Breadcrumb (Desktop) -->
         <div class="breadcrumb-nav desktop-only q-mr-lg">
           <q-breadcrumbs active-color="primary" class="text-grey-6">
-            <q-breadcrumbs-el icon="home" to="/dashboard/home" aria-label="Dashboard Home" />
+            <q-breadcrumbs-el icon="home" to="/portal/home" aria-label="Dashboard Home" />
             <q-breadcrumbs-el :label="currentPageTitle" />
           </q-breadcrumbs>
         </div>
@@ -118,7 +118,7 @@
       <!-- Mobile Breadcrumb -->
       <div class="mobile-breadcrumb mobile-only bg-grey-2 q-px-md q-py-xs">
         <q-breadcrumbs active-color="primary" class="text-grey-6 text-caption">
-          <q-breadcrumbs-el icon="home" to="/dashboard/home" />
+          <q-breadcrumbs-el icon="home" to="/portal/home" />
           <q-breadcrumbs-el :label="currentPageTitle" />
         </q-breadcrumbs>
       </div>
@@ -374,15 +374,15 @@ export default {
     })
 
     const mainMenuItems = [
-      { icon: 'dashboard', label: 'Dashboard', to: '/dashboard/home' },
-      { icon: 'wifi_tethering', label: 'Sessions', to: '/dashboard/sessions' },
-      { icon: 'confirmation_number', label: 'Vouchers', to: '/dashboard/vouchers' },
-      { icon: 'insights', label: 'Analytics', to: '/dashboard/analytics' },
-      { icon: 'history', label: 'Logs', to: '/dashboard/logs' }
+      { icon: 'dashboard', label: 'Dashboard', to: '/portal/home' },
+      { icon: 'wifi_tethering', label: 'Sessions', to: '/portal/sessions' },
+      { icon: 'confirmation_number', label: 'Vouchers', to: '/portal/vouchers' },
+      { icon: 'insights', label: 'Analytics', to: '/portal/analytics' },
+      { icon: 'history', label: 'Logs', to: '/portal/logs' }
     ]
 
     const managementItems = [
-      { icon: 'tune', label: 'Settings', to: '/dashboard/settings' }
+      { icon: 'tune', label: 'Settings', to: '/portal/settings' }
     ]
 
     const notifications = ref([

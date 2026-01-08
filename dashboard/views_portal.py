@@ -13,10 +13,15 @@ from django.http import HttpResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.utils.decorators import method_decorator
 from django.utils import timezone
+from django.core.cache import cache
 
 from .models import WiFiSession, RatePlan, Voucher, Transaction, ConnectedClient, DeviceConfig
 from .serializers import RatePlanSerializer, WiFiSessionSerializer
 from .services.captive_portal import get_portal_service
+
+
+# Cache key prefix for pending coin amounts
+PENDING_COIN_PREFIX = 'pending_coin_'
 
 
 class PortalStatusView(APIView):
@@ -178,9 +183,125 @@ class PortalCoinInsertView(APIView):
         result = portal_service.process_coin_insertion(mac_address, amount)
 
         if result['success']:
+            # Clear pending coins file after successful session creation
+            import os
+            PENDING_COIN_FILE = '/tmp/piso_wifi_pending_coins.json'
+            try:
+                if os.path.exists(PENDING_COIN_FILE):
+                    os.remove(PENDING_COIN_FILE)
+            except Exception:
+                pass
             return Response(result)
         else:
             return Response(result, status=status.HTTP_400_BAD_REQUEST)
+
+
+class PortalCoinStatusView(APIView):
+    """Get pending coin amount for a client (polled by portal during insertion mode)"""
+    permission_classes = [AllowAny]
+
+    # File-based storage for pending coins (shared between processes)
+    PENDING_COIN_FILE = '/tmp/piso_wifi_pending_coins.json'
+
+    def get(self, request):
+        import json
+        import os
+        import time as time_module
+
+        # Get client MAC from request
+        client_ip = self.get_client_ip(request)
+        mac_address = request.query_params.get('mac', '')
+
+        # If no MAC provided, try to get it from connected clients
+        if not mac_address and client_ip:
+            client = ConnectedClient.objects.filter(ip_address=client_ip).first()
+            if client:
+                mac_address = client.mac_address
+
+        # Read pending coins from file
+        pending_amount = 0
+        try:
+            if os.path.exists(self.PENDING_COIN_FILE):
+                with open(self.PENDING_COIN_FILE, 'r') as f:
+                    data = json.load(f)
+                    # Check if expired (5 minutes)
+                    if data.get('timestamp', 0) > time_module.time() - 300:
+                        pending_amount = data.get('amount', 0)
+        except Exception:
+            pass
+
+        return Response({
+            'amount': pending_amount,
+            'mac_address': mac_address
+        })
+
+    def get_client_ip(self, request):
+        x_forwarded_for = request.META.get('HTTP_X_FORWARDED_FOR')
+        if x_forwarded_for:
+            ip = x_forwarded_for.split(',')[0]
+        else:
+            ip = request.META.get('REMOTE_ADDR')
+        return ip
+
+
+@method_decorator(csrf_exempt, name='dispatch')
+class PortalCoinAccumulateView(APIView):
+    """
+    Called by GPIO service when a coin is physically inserted.
+    Accumulates the coin amount for the client.
+    """
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        mac_address = request.data.get('mac_address', '').upper().strip()
+        coin_value = float(request.data.get('coin_value', 0))
+
+        if not mac_address or coin_value <= 0:
+            return Response({
+                'success': False,
+                'error': 'MAC address and coin_value are required'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Get current pending amount
+        cache_key = f'{PENDING_COIN_PREFIX}{mac_address}'
+        current_amount = cache.get(cache_key, 0)
+        new_amount = current_amount + coin_value
+
+        # Store with 5 minute expiry (coin insertion window)
+        cache.set(cache_key, new_amount, timeout=300)
+
+        return Response({
+            'success': True,
+            'amount': new_amount,
+            'coin_value': coin_value
+        })
+
+
+@method_decorator(csrf_exempt, name='dispatch')
+class PortalCoinClearView(APIView):
+    """Clear pending coins for a client (called when canceling insertion mode)"""
+    permission_classes = [AllowAny]
+
+    PENDING_COIN_FILE = '/tmp/piso_wifi_pending_coins.json'
+
+    def post(self, request):
+        import json
+        import os
+        import time as time_module
+
+        # Clear pending coins by writing 0 (instead of deleting - permission issues)
+        try:
+            with open(self.PENDING_COIN_FILE, 'w') as f:
+                json.dump({'amount': 0, 'timestamp': time_module.time()}, f)
+        except Exception:
+            # If we can't write, try to delete
+            try:
+                if os.path.exists(self.PENDING_COIN_FILE):
+                    os.remove(self.PENDING_COIN_FILE)
+            except Exception:
+                pass
+
+        return Response({'success': True})
 
 
 class PortalSessionInfoView(APIView):

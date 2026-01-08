@@ -50,7 +50,7 @@ export default {
   //   const token = localStorage.getItem('token')
   //   console.log(token)
   //   if (token) {
-  //     this.$router.push('/dashboard')
+  //     this.$router.push('/portal')
   //   }
   // },
 }

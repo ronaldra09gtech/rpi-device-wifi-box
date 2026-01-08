@@ -106,51 +106,106 @@
         <q-tab-panels v-model="tab" animated>
           <!-- Coin Insert Tab -->
           <q-tab-panel name="coin" class="q-pa-md">
-            <div class="text-center q-mb-md">
-              <q-icon name="monetization_on" size="48px" color="amber-8" />
-              <div class="text-h6 q-mt-sm">Insert Coin to Connect</div>
-              <p class="text-grey-7 q-mb-none">
-                Insert coins into the slot below
-              </p>
-            </div>
-
-            <!-- Coin Status Indicator -->
-            <div class="coin-indicator text-center q-pa-md q-mb-md">
-              <q-icon
-                :name="coinInserted ? 'check_circle' : 'radio_button_unchecked'"
-                :color="coinInserted ? 'positive' : 'grey-5'"
-                size="32px"
-              />
-              <div class="text-subtitle2 q-mt-xs">
-                {{ coinInserted ? 'Coin Detected!' : 'Waiting for coin...' }}
+            <!-- Initial State: Show Insert Coin Button -->
+            <div v-if="!insertionMode">
+              <div class="text-center q-mb-md">
+                <q-icon name="monetization_on" size="64px" color="amber-8" />
+                <div class="text-h6 q-mt-sm">Insert Coin to Connect</div>
+                <p class="text-grey-7 q-mb-none">
+                  Press the button below to start
+                </p>
               </div>
-              <div v-if="coinAmount > 0" class="text-h5 text-positive q-mt-sm">
-                ₱{{ coinAmount.toFixed(2) }}
-              </div>
-            </div>
 
-            <!-- Rate Plans -->
-            <div class="text-subtitle2 text-grey-7 q-mb-sm">Available Rates:</div>
-            <div class="rate-plans">
-              <div
-                v-for="plan in ratePlans"
-                :key="plan.id"
-                class="rate-plan-item q-pa-sm q-mb-xs"
-              >
-                <div class="row items-center">
-                  <div class="col">
-                    <div class="text-weight-medium">₱{{ plan.price_peso }}</div>
-                  </div>
-                  <div class="col text-right">
-                    <span v-if="plan.plan_type === 'time'">
-                      {{ plan.duration_minutes }} min
-                    </span>
-                    <span v-else-if="plan.plan_type === 'data'">
-                      {{ plan.data_limit_mb }} MB
-                    </span>
-                    <span v-else>Unlimited</span>
+              <!-- Rate Plans (for reference) -->
+              <div class="text-subtitle2 text-grey-7 q-mb-sm">Available Rates:</div>
+              <div class="rate-plans q-mb-md">
+                <div
+                  v-for="plan in ratePlans"
+                  :key="plan.id"
+                  class="rate-plan-item q-pa-sm q-mb-xs"
+                >
+                  <div class="row items-center">
+                    <div class="col">
+                      <div class="text-weight-medium">₱{{ plan.price_peso }}</div>
+                    </div>
+                    <div class="col text-right">
+                      <span v-if="plan.plan_type === 'time'">
+                        {{ plan.duration_minutes }} min
+                      </span>
+                      <span v-else-if="plan.plan_type === 'data'">
+                        {{ plan.data_limit_mb }} MB
+                      </span>
+                      <span v-else>Unlimited</span>
+                    </div>
                   </div>
                 </div>
+              </div>
+
+              <q-btn
+                color="amber-8"
+                label="Insert Coin"
+                icon="monetization_on"
+                @click="startInsertionMode"
+                class="full-width"
+                size="lg"
+              />
+            </div>
+
+            <!-- Insertion Mode: Timer + Coin Amount + Connect -->
+            <div v-else>
+              <div class="text-center q-mb-md">
+                <q-icon name="timer" size="48px" color="primary" class="timer-icon" />
+                <div class="text-h6 q-mt-sm">Insert Coins Now</div>
+              </div>
+
+              <!-- Timer Countdown -->
+              <div class="insertion-timer text-center q-pa-md q-mb-md">
+                <q-circular-progress
+                  :value="(insertionTimer / 45) * 100"
+                  size="120px"
+                  :thickness="0.15"
+                  color="primary"
+                  track-color="grey-3"
+                  class="q-mb-sm"
+                >
+                  <div class="text-h4 text-weight-bold">{{ insertionTimer }}</div>
+                  <div class="text-caption text-grey-7">seconds</div>
+                </q-circular-progress>
+              </div>
+
+              <!-- Coin Amount Display -->
+              <div class="coin-amount-display text-center q-pa-md q-mb-md">
+                <div class="text-caption text-grey-7">Total Inserted</div>
+                <div class="text-h3 text-weight-bold text-positive">
+                  ₱{{ coinAmount.toFixed(2) }}
+                </div>
+                <div v-if="lastCoinDetected" class="text-caption text-positive q-mt-xs">
+                  <q-icon name="check_circle" size="16px" /> Coin detected!
+                </div>
+              </div>
+
+              <!-- Connect Button -->
+              <q-btn
+                color="primary"
+                label="Connect"
+                icon="wifi"
+                @click="connectWithCoins"
+                :loading="coinLoading"
+                :disable="coinAmount <= 0"
+                class="full-width q-mb-sm"
+                size="lg"
+              />
+
+              <q-btn
+                flat
+                color="grey-7"
+                label="Cancel"
+                @click="cancelInsertionMode"
+                class="full-width"
+              />
+
+              <div class="text-caption text-grey-6 text-center q-mt-sm">
+                Session will auto-start when timer ends
               </div>
             </div>
           </q-tab-panel>
@@ -302,13 +357,49 @@ export default {
     const voucherError = ref('')
     const coinInserted = ref(false)
     const coinAmount = ref(0)
+    const selectedPlan = ref(null)
+    const coinLoading = ref(false)
     const showSuccess = ref(false)
     const successMessage = ref('')
     const macAddress = ref('')
     const showAddTime = ref(false)
     const currentLang = ref(localStorage.getItem('portal_lang') || 'en')
+
+    // Coin insertion mode state
+    const insertionMode = ref(false)
+    const insertionTimer = ref(45)
+    const lastCoinDetected = ref(false)
+    let insertionInterval = null
+    let coinDetectionInterval = null
     let statusInterval = null
     let coinPollInterval = null
+
+    // Audio context for tick sound
+    let audioContext = null
+
+    const playTickSound = () => {
+      try {
+        if (!audioContext) {
+          audioContext = new (window.AudioContext || window.webkitAudioContext)()
+        }
+        const oscillator = audioContext.createOscillator()
+        const gainNode = audioContext.createGain()
+
+        oscillator.connect(gainNode)
+        gainNode.connect(audioContext.destination)
+
+        oscillator.frequency.value = 1000
+        oscillator.type = 'sine'
+
+        gainNode.gain.setValueAtTime(0.3, audioContext.currentTime)
+        gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.1)
+
+        oscillator.start(audioContext.currentTime)
+        oscillator.stop(audioContext.currentTime + 0.1)
+      } catch (e) {
+        console.log('Audio not supported')
+      }
+    }
 
     // Computed translations
     const t = computed(() => translations[currentLang.value] || translations.en)
@@ -472,6 +563,140 @@ export default {
       }
     }
 
+    // Start coin insertion mode with 45-sec timer
+    const startInsertionMode = async () => {
+      // Clear any existing pending coins first
+      try {
+        await api.post('/api/dashboard/portal/coin-clear/')
+      } catch (error) {
+        console.error('Error clearing coins:', error)
+      }
+
+      insertionMode.value = true
+      insertionTimer.value = 45
+      coinAmount.value = 0
+      lastCoinDetected.value = false
+
+      // Start countdown timer
+      insertionInterval = setInterval(() => {
+        insertionTimer.value--
+        if (insertionTimer.value <= 0) {
+          // Timer expired - auto-start session if coins were inserted
+          if (coinAmount.value > 0) {
+            connectWithCoins()
+          } else {
+            cancelInsertionMode()
+          }
+        }
+      }, 1000)
+
+      // Start polling for coin detection
+      startCoinDetection()
+    }
+
+    // Cancel insertion mode
+    const cancelInsertionMode = async () => {
+      insertionMode.value = false
+      insertionTimer.value = 45
+      coinAmount.value = 0
+      lastCoinDetected.value = false
+
+      if (insertionInterval) {
+        clearInterval(insertionInterval)
+        insertionInterval = null
+      }
+      if (coinDetectionInterval) {
+        clearInterval(coinDetectionInterval)
+        coinDetectionInterval = null
+      }
+
+      // Clear pending coins on server
+      try {
+        const mac = macAddress.value || getMacAddress()
+        await api.post('/api/dashboard/portal/coin-clear/', {
+          mac_address: mac
+        })
+      } catch (error) {
+        console.error('Error clearing coins:', error)
+      }
+    }
+
+    // Poll for coin detection during insertion mode
+    const startCoinDetection = () => {
+      let lastAmount = 0
+
+      coinDetectionInterval = setInterval(async () => {
+        try {
+          const response = await api.get('/api/dashboard/portal/coin-status/')
+          const currentAmount = response.data.amount || 0
+
+          if (currentAmount > lastAmount) {
+            // New coin detected!
+            coinAmount.value = currentAmount
+            lastAmount = currentAmount
+            lastCoinDetected.value = true
+            playTickSound()
+
+            // Reset timer to 45 seconds
+            insertionTimer.value = 45
+
+            // Hide "coin detected" message after 2 seconds
+            setTimeout(() => {
+              lastCoinDetected.value = false
+            }, 2000)
+          }
+        } catch (error) {
+          console.error('Error checking coin status:', error)
+        }
+      }, 500) // Poll every 500ms
+    }
+
+    // Connect with inserted coins
+    const connectWithCoins = async () => {
+      if (coinAmount.value <= 0) return
+
+      coinLoading.value = true
+
+      // Stop timers
+      if (insertionInterval) {
+        clearInterval(insertionInterval)
+        insertionInterval = null
+      }
+      if (coinDetectionInterval) {
+        clearInterval(coinDetectionInterval)
+        coinDetectionInterval = null
+      }
+
+      try {
+        const mac = macAddress.value || getMacAddress()
+        const response = await api.post('/api/dashboard/portal/coin-insert/', {
+          mac_address: mac,
+          amount: coinAmount.value
+        })
+
+        if (response.data.success) {
+          const plan = response.data.session?.rate_plan
+          successMessage.value = plan
+            ? (plan.duration_minutes
+              ? `${plan.duration_minutes} minutes`
+              : plan.data_limit_mb
+                ? `${plan.data_limit_mb} MB`
+                : 'unlimited access')
+            : 'your session'
+          showSuccess.value = true
+          insertionMode.value = false
+          coinAmount.value = 0
+          coinInserted.value = false
+        } else {
+          console.error('Coin insert failed:', response.data.error)
+        }
+      } catch (error) {
+        console.error('Error inserting coin:', error)
+      } finally {
+        coinLoading.value = false
+      }
+    }
+
     const formatTime = (seconds) => {
       if (!seconds || seconds <= 0) return '00:00'
       const hrs = Math.floor(seconds / 3600)
@@ -517,6 +742,8 @@ export default {
     onUnmounted(() => {
       if (statusInterval) clearInterval(statusInterval)
       if (coinPollInterval) clearInterval(coinPollInterval)
+      if (insertionInterval) clearInterval(insertionInterval)
+      if (coinDetectionInterval) clearInterval(coinDetectionInterval)
     })
 
     return {
@@ -527,6 +754,8 @@ export default {
       voucherError,
       coinInserted,
       coinAmount,
+      selectedPlan,
+      coinLoading,
       showSuccess,
       successMessage,
       showAddTime,
@@ -536,6 +765,14 @@ export default {
       t,
       currentLang,
       toggleLanguage,
+      // Insertion mode
+      insertionMode,
+      insertionTimer,
+      lastCoinDetected,
+      startInsertionMode,
+      cancelInsertionMode,
+      connectWithCoins,
+      // Other functions
       checkStatus,
       redeemVoucher,
       disconnect,
@@ -597,6 +834,25 @@ export default {
   border: 2px dashed #e0e0e0;
 }
 
+.insertion-timer {
+  background: linear-gradient(135deg, #e3f2fd 0%, #bbdefb 100%);
+  border-radius: 16px;
+}
+
+.coin-amount-display {
+  background: linear-gradient(135deg, #e8f5e9 0%, #c8e6c9 100%);
+  border-radius: 12px;
+}
+
+.timer-icon {
+  animation: pulse-icon 1s ease-in-out infinite;
+}
+
+@keyframes pulse-icon {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.1); }
+}
+
 .rate-plans {
   background: #fafafa;
   border-radius: 8px;
@@ -607,6 +863,18 @@ export default {
   background: white;
   border-radius: 6px;
   border: 1px solid #e0e0e0;
+  transition: all 0.2s ease;
+
+  &:hover {
+    border-color: #1976d2;
+    background: #e3f2fd;
+  }
+
+  &.selected {
+    border-color: #1976d2;
+    background: #e3f2fd;
+    box-shadow: 0 0 0 2px rgba(25, 118, 210, 0.2);
+  }
 }
 
 .portal-footer {

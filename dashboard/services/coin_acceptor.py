@@ -46,15 +46,17 @@ class FuxionLabV5Config:
     Fuxion Lab Universal Custom Board V5 Configuration
 
     DIP Switch Settings for COIN PIN:
-    - Position 1-2 ON (default): Uses BCM 17
-    - Position 2-3 ON: Uses BCM 27
+    - Position 1-2 ON (default): Uses BCM 2
+    - Position 2-3 ON: Uses BCM 17 (alternate)
+    - Position 3-4 ON: Uses BCM 27 (alternate 2)
 
     The board has built-in relay control on BCM 18
     """
     # Coin pin options based on DIP switch position
     COIN_PIN_OPTIONS = {
-        'default': 17,      # BCM 17 - DIP switch 1-2 ON (70/71 mapping)
-        'alternate': 27,    # BCM 27 - DIP switch 2-3 ON (72/7 mapping)
+        'default': 2,       # BCM 2 - Default coin pin (GPIO 2)
+        'alternate': 17,    # BCM 17 - DIP switch alternate
+        'alternate2': 27,   # BCM 27 - DIP switch alternate 2
     }
 
     # Fixed relay pin
@@ -83,7 +85,7 @@ class CoinAcceptorService:
     """Service to monitor coin acceptor GPIO signals"""
 
     # Default GPIO configuration (Fuxion Lab V5 defaults)
-    DEFAULT_COIN_PIN = FuxionLabV5Config.COIN_PIN_OPTIONS['default']  # BCM 17
+    DEFAULT_COIN_PIN = FuxionLabV5Config.COIN_PIN_OPTIONS['default']  # BCM 2 (GPIO 2)
     DEFAULT_INHIBIT_PIN = 27  # For generic boards
     DEFAULT_RELAY_PIN = FuxionLabV5Config.RELAY_PIN  # BCM 18
 
@@ -152,6 +154,7 @@ class CoinAcceptorService:
         self.running = False
         self.enabled = True
         self.processor_thread = None
+        self._use_polling = False  # Will be set True if edge detection fails
 
         # Current client MAC (for coin insertion attribution)
         self.current_client_mac = None
@@ -212,25 +215,39 @@ class CoinAcceptorService:
                 logger.info(f"Relay pin {self.relay_pin} configured as output")
 
             # Add event detection for coin pulses
+            edge_detection_ok = False
             if self.mode == CoinAcceptorMode.PULSE_COUNT:
-                # Detect falling edge for pulse counting
-                GPIO.add_event_detect(
-                    self.coin_pin,
-                    GPIO.FALLING,
-                    callback=self._pulse_callback,
-                    bouncetime=int(self.DEBOUNCE_TIME * 1000)
-                )
+                try:
+                    # Detect falling edge for pulse counting
+                    GPIO.add_event_detect(
+                        self.coin_pin,
+                        GPIO.FALLING,
+                        callback=self._pulse_callback,
+                        bouncetime=int(self.DEBOUNCE_TIME * 1000)
+                    )
+                    edge_detection_ok = True
+                except Exception as edge_err:
+                    logger.warning(f"Edge detection failed on pin {self.coin_pin}: {edge_err}")
+                    logger.info("Falling back to polling mode")
+                    self._use_polling = True
             elif self.mode == CoinAcceptorMode.PULSE_WIDTH:
-                # Detect both edges for pulse width measurement
-                GPIO.add_event_detect(
-                    self.coin_pin,
-                    GPIO.BOTH,
-                    callback=self._pulse_width_callback,
-                    bouncetime=5  # Minimal debounce for width measurement
-                )
+                try:
+                    # Detect both edges for pulse width measurement
+                    GPIO.add_event_detect(
+                        self.coin_pin,
+                        GPIO.BOTH,
+                        callback=self._pulse_width_callback,
+                        bouncetime=5  # Minimal debounce for width measurement
+                    )
+                    edge_detection_ok = True
+                except Exception as edge_err:
+                    logger.warning(f"Edge detection failed on pin {self.coin_pin}: {edge_err}")
+                    logger.info("Falling back to polling mode")
+                    self._use_polling = True
 
             logger.info(f"Coin acceptor initialized - Board: {self.board_type.value}, "
-                       f"Pin: {self.coin_pin}, Mode: {self.mode.value}")
+                       f"Pin: {self.coin_pin}, Mode: {self.mode.value}, "
+                       f"Polling: {getattr(self, '_use_polling', False)}")
             return True
 
         except Exception as e:
@@ -285,8 +302,48 @@ class CoinAcceptorService:
 
     def _process_pulses(self):
         """Background thread to process completed coin insertions"""
+        last_pin_state = GPIO.HIGH if GPIO_AVAILABLE else 1
+        last_state_change = 0
+
+        logger.info(f"Pulse processing thread started. Polling: {getattr(self, '_use_polling', False)}, Pin: {self.coin_pin}")
+
+        # Read initial state
+        if GPIO_AVAILABLE:
+            try:
+                initial = GPIO.input(self.coin_pin)
+                logger.info(f"Initial GPIO {self.coin_pin} state: {'HIGH' if initial else 'LOW'}")
+                last_pin_state = initial
+            except Exception as e:
+                logger.error(f"Failed to read initial GPIO state: {e}")
+
+        loop_count = 0
         while self.running:
-            time.sleep(0.1)  # Check every 100ms
+            time.sleep(0.005)  # Check every 5ms for polling (faster)
+            loop_count += 1
+
+            # Log every 10 seconds to confirm thread is running
+            if loop_count % 2000 == 0:
+                logger.info(f"Polling loop alive, pulse_count: {self.pulse_count}")
+
+            # Polling mode - manually check GPIO state
+            if getattr(self, '_use_polling', False) and GPIO_AVAILABLE and self.enabled:
+                try:
+                    current_state = GPIO.input(self.coin_pin)
+                    current_time = time.time()
+
+                    # Detect falling edge (HIGH to LOW)
+                    if last_pin_state == GPIO.HIGH and current_state == GPIO.LOW:
+                        # Debounce check
+                        if current_time - last_state_change > self.DEBOUNCE_TIME:
+                            with self.pulse_lock:
+                                self.pulse_count += 1
+                                self.last_pulse_time = current_time
+                                logger.info(f"Coin pulse detected (polling), count: {self.pulse_count}")
+                            last_state_change = current_time
+
+                    last_pin_state = current_state
+                except Exception as e:
+                    logger.error(f"Polling error: {e}")
 
             with self.pulse_lock:
                 if self.mode == CoinAcceptorMode.PULSE_COUNT:
@@ -482,10 +539,42 @@ class CoinAcceptorManager:
         if self._initialized:
             return
 
-        from dashboard.services.captive_portal import get_portal_service
+        import json
+        import os
+
+        # File-based storage for pending coins (shared between processes)
+        PENDING_COIN_FILE = '/tmp/piso_wifi_pending_coins.json'
+
+        def get_pending_coins():
+            """Read pending coins from file"""
+            try:
+                if os.path.exists(PENDING_COIN_FILE):
+                    with open(PENDING_COIN_FILE, 'r') as f:
+                        data = json.load(f)
+                        # Check if expired (5 minutes)
+                        if data.get('timestamp', 0) > time.time() - 300:
+                            return data.get('amount', 0)
+                return 0
+            except Exception:
+                return 0
+
+        def set_pending_coins(amount):
+            """Write pending coins to file"""
+            try:
+                data = {'amount': amount, 'timestamp': time.time()}
+                logger.info(f"Writing to {PENDING_COIN_FILE}: {data}")
+                with open(PENDING_COIN_FILE, 'w') as f:
+                    json.dump(data, f)
+                # Make file world-writable so Django can clear it
+                os.chmod(PENDING_COIN_FILE, 0o666)
+                logger.info(f"File written successfully")
+            except Exception as e:
+                import traceback
+                logger.error(f"Failed to write pending coins: {e}")
+                logger.error(traceback.format_exc())
 
         def coin_callback(amount: float, mac_address: str):
-            """Callback when a coin is inserted"""
+            """Callback when a coin is inserted - accumulates for portal"""
             # Import LED service for visual feedback
             try:
                 from dashboard.services.led_indicators import get_led_service
@@ -494,15 +583,12 @@ class CoinAcceptorManager:
             except Exception:
                 pass
 
-            if not mac_address:
-                logger.warning("No client MAC set for coin insertion")
-                # Still record the transaction for accounting
-                self._record_orphan_coin(amount)
-                return
+            # Accumulate coins in file (shared between processes)
+            current_amount = get_pending_coins()
+            new_amount = current_amount + amount
+            set_pending_coins(new_amount)
 
-            portal_service = get_portal_service()
-            result = portal_service.process_coin_insertion(mac_address, amount)
-            logger.info(f"Coin processed for {mac_address}: {result}")
+            logger.info(f"Coin accumulated: +₱{amount:.2f} = ₱{new_amount:.2f} total")
 
         self.service = CoinAcceptorService(
             callback=coin_callback,

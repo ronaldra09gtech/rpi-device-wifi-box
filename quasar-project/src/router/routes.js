@@ -1,13 +1,8 @@
 
 const routes = [
-  // Root redirect - go to login (eth0 admin access)
+  // Captive Portal - Root path for WiFi customers (wlan0)
   {
     path: '/',
-    redirect: '/login'
-  },
-  // Captive Portal - Only for WiFi users (wlan0)
-  {
-    path: '/portal',
     component: () => import('layouts/PortalLayout.vue'),
     children: [
       { path: '', component: () => import('pages/Portal.vue') },
@@ -21,13 +16,13 @@ const routes = [
       { path: '', component: () => import('pages/Login.vue') },
     ]
   },
-  // Admin Dashboard
+  // RPi Local Dashboard (Admin) - renamed from /dashboard to /portal
   {
-    path: '/dashboard',
+    path: '/portal',
     component: () => import('layouts/DashLayout.vue'),
     meta: { requiresAuth: true },
     children: [
-      { path: '', redirect: '/dashboard/home' },
+      { path: '', redirect: '/portal/home' },
       { path: 'home', component: () => import('pages/dashboard/Index.vue') },
       { path: 'sessions', component: () => import('pages/dashboard/Sessions.vue') },
       { path: 'vouchers', component: () => import('pages/dashboard/Vouchers.vue') },

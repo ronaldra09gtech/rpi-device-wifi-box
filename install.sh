@@ -263,6 +263,8 @@ EOF
 # Piso WiFi Hotspot Configuration
 interface=${WLAN_INTERFACE}
 driver=nl80211
+ctrl_interface=/var/run/hostapd
+ctrl_interface_group=0
 ssid=${WIFI_SSID}
 hw_mode=g
 channel=${WIFI_CHANNEL}
@@ -290,6 +292,12 @@ EOF
     # Point hostapd to config
     sed -i 's|^#DAEMON_CONF=.*|DAEMON_CONF="/etc/hostapd/hostapd.conf"|' /etc/default/hostapd 2>/dev/null || true
     echo 'DAEMON_CONF="/etc/hostapd/hostapd.conf"' > /etc/default/hostapd
+
+    # Install wlan0 setup service (ensures WiFi unblocked and IP assigned before hostapd/dnsmasq)
+    print_status "Installing wlan0 setup service..."
+    cp "$PROJECT_DIR/systemd/wlan0-setup.service" /etc/systemd/system/
+    systemctl daemon-reload
+    systemctl enable wlan0-setup.service
 
     # Unmask and enable hostapd
     systemctl unmask hostapd
@@ -404,6 +412,57 @@ configure_nginx() {
     # Get eth0 IP address
     ETH_IP=$(ip -4 addr show $ETH_INTERFACE | grep -oP '(?<=inet\s)\d+(\.\d+){3}' | head -1)
     [ -z "$ETH_IP" ] && ETH_IP="192.168.0.244"
+
+    # Create nginx log directory (needed since /var/log may be tmpfs)
+    print_status "Creating nginx log directory..."
+    mkdir -p /var/log/nginx
+    touch /var/log/nginx/error.log /var/log/nginx/access.log
+    chown -R www-data:adm /var/log/nginx
+    chmod 755 /var/log/nginx
+
+    # Create systemd service to ensure nginx log directory exists on boot
+    # (Required because /var/log is mounted as tmpfs)
+    cat > /etc/systemd/system/nginx-log-dir.service << 'EOF'
+[Unit]
+Description=Create nginx log directory
+Before=nginx.service
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/mkdir -p /var/log/nginx
+ExecStart=/bin/touch /var/log/nginx/error.log /var/log/nginx/access.log
+ExecStart=/bin/chown -R www-data:adm /var/log/nginx
+ExecStart=/bin/chmod 755 /var/log/nginx
+
+[Install]
+WantedBy=multi-user.target
+RequiredBy=nginx.service
+EOF
+    systemctl daemon-reload
+    systemctl enable nginx-log-dir.service
+
+    # Configure nginx to wait for network (prevent boot race condition with eth0 IP)
+    print_status "Configuring nginx to wait for network..."
+    mkdir -p /etc/systemd/system/nginx.service.d
+    cat > /etc/systemd/system/nginx.service.d/wait-for-network.conf << 'EOF'
+[Unit]
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStartPre=/bin/sleep 5
+EOF
+    systemctl daemon-reload
+
+    # Fix permissions: nginx (www-data) needs to traverse home directory
+    print_status "Setting directory permissions for nginx..."
+    chmod 755 /home/${USER}
+    chmod 755 ${PROJECT_DIR}
+    chmod -R 755 ${PROJECT_DIR}/quasar-project/dist 2>/dev/null || true
+    chmod -R 755 ${PROJECT_DIR}/staticfiles 2>/dev/null || true
+    chmod -R 755 ${PROJECT_DIR}/media 2>/dev/null || true
 
     # Create nginx config
     cat > /etc/nginx/sites-available/pisowifi << EOF
@@ -561,12 +620,46 @@ server {
 }
 EOF
 
-    # Enable site
+    # Enable site - ensure clean symlink (remove any existing file/symlink first)
+    print_status "Enabling nginx site configuration..."
     rm -f /etc/nginx/sites-enabled/default
-    ln -sf /etc/nginx/sites-available/pisowifi /etc/nginx/sites-enabled/
+    rm -f /etc/nginx/sites-enabled/pisowifi
+    rm -f /etc/nginx/sites-enabled/pisowifi-temp
+    ln -sf /etc/nginx/sites-available/pisowifi /etc/nginx/sites-enabled/pisowifi
 
-    # Test and reload nginx
-    nginx -t && systemctl enable nginx
+    # Test nginx configuration
+    print_status "Testing nginx configuration..."
+    if ! nginx -t; then
+        print_error "Nginx configuration test failed!"
+        exit 1
+    fi
+
+    # Enable and restart nginx
+    systemctl enable nginx
+    systemctl restart nginx
+
+    # Verify nginx is running and listening on correct ports
+    sleep 2
+    if systemctl is-active --quiet nginx; then
+        print_success "Nginx is running"
+
+        # Verify listening ports
+        if ss -tlnp | grep -q "${WLAN_IP}:80"; then
+            print_success "Captive portal listening on ${WLAN_IP}:80"
+        else
+            print_warning "Captive portal may not be listening on ${WLAN_IP}:80 yet (will work after reboot)"
+        fi
+
+        if ss -tlnp | grep -q "${ETH_IP}:80"; then
+            print_success "Admin dashboard listening on ${ETH_IP}:80"
+        else
+            print_warning "Admin dashboard may not be listening on ${ETH_IP}:80 yet"
+        fi
+    else
+        print_error "Nginx failed to start!"
+        journalctl -u nginx --no-pager -n 20
+        exit 1
+    fi
 
     print_success "Nginx configuration complete"
 }

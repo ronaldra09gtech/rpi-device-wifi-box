@@ -9,6 +9,7 @@ from .views import (
 )
 from .views_portal import (
     PortalStatusView, PortalRedeemVoucherView, PortalCoinInsertView,
+    PortalCoinStatusView, PortalCoinAccumulateView, PortalCoinClearView,
     PortalSessionInfoView, PortalDisconnectView,
     PortalPauseSessionView, PortalResumeSessionView,
     captive_check_android, captive_check_apple, captive_check_windows
@@ -63,7 +64,10 @@ urlpatterns = [
     # Captive portal client endpoints
     path('portal/status/', PortalStatusView.as_view(), name='portal-status'),
     path('portal/redeem/', PortalRedeemVoucherView.as_view(), name='portal-redeem'),
-    path('portal/coin/', PortalCoinInsertView.as_view(), name='portal-coin'),
+    path('portal/coin-insert/', PortalCoinInsertView.as_view(), name='portal-coin-insert'),
+    path('portal/coin-status/', PortalCoinStatusView.as_view(), name='portal-coin-status'),
+    path('portal/coin-accumulate/', PortalCoinAccumulateView.as_view(), name='portal-coin-accumulate'),
+    path('portal/coin-clear/', PortalCoinClearView.as_view(), name='portal-coin-clear'),
     path('portal/session/<str:mac_address>/', PortalSessionInfoView.as_view(), name='portal-session'),
     path('portal/disconnect/', PortalDisconnectView.as_view(), name='portal-disconnect'),
     path('portal/pause/', PortalPauseSessionView.as_view(), name='portal-pause'),

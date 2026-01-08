@@ -12,7 +12,7 @@ const metaData = {
 }
 export default {
   beforeCreate() {
-    const toPath = this.$route.query.to || '/dashboard'
+    const toPath = this.$route.query.to || '/portal'
     this.$router.push(toPath)
 
   }

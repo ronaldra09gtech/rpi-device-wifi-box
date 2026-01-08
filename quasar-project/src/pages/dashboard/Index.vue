@@ -179,7 +179,7 @@
                 icon="confirmation_number"
                 label="Generate Vouchers"
                 class="full-width action-btn"
-                @click="$router.push('/dashboard/vouchers')"
+                @click="$router.push('/portal/vouchers')"
               />
               <q-btn
                 outline
@@ -204,7 +204,7 @@
                 icon="settings"
                 label="WiFi Settings"
                 class="full-width action-btn"
-                @click="$router.push('/dashboard/settings')"
+                @click="$router.push('/portal/settings')"
               />
             </div>
           </q-card-section>
@@ -245,7 +245,7 @@
           <q-card-section>
             <div class="row items-center justify-between q-mb-md">
               <div class="text-subtitle1 text-weight-bold text-grey-9">Active Sessions</div>
-              <q-btn flat dense color="primary" label="View All" @click="$router.push('/dashboard/sessions')" />
+              <q-btn flat dense color="primary" label="View All" @click="$router.push('/portal/sessions')" />
             </div>
             <q-list v-if="activeSessions.length > 0" separator class="session-list">
               <q-item v-for="session in activeSessions.slice(0, 5)" :key="session.id" class="session-item">
@@ -413,8 +413,12 @@ export default {
   methods: {
     ...mapActions('dashboard', ['fetchSummary', 'fetchActiveSessions', 'fetchClients', 'syncClients', 'fetchRatePlans', 'fetchVouchers']),
 
-    async refreshData() {
+    async refreshData(syncClientsFirst = false) {
       try {
+        // Sync clients from hostapd before fetching (ensures fresh data)
+        if (syncClientsFirst) {
+          await this.syncClients().catch(() => {})
+        }
         await Promise.all([
           this.fetchSummary(),
           this.fetchActiveSessions(),
@@ -473,9 +477,10 @@ export default {
   },
 
   mounted() {
-    this.refreshData()
+    // Sync clients on initial load to ensure fresh data from hostapd
+    this.refreshData(true)
     this.refreshInterval = setInterval(() => {
-      this.refreshData()
+      this.refreshData(true)
     }, 30000)
   },
 

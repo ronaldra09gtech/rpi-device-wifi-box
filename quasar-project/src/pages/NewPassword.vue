@@ -113,7 +113,7 @@ export default {
   created () {
     const token = localStorage.getItem('token')
     if (token) {
-      this.$router.push('/dashboard')
+      this.$router.push('/portal')
     }
   },
 }

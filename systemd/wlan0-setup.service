@@ -1,0 +1,18 @@
+[Unit]
+Description=Setup wlan0 interface for Piso WiFi hotspot
+Before=hostapd.service dnsmasq.service
+After=network-pre.target systemd-rfkill.service
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Ensure WiFi is not blocked by rfkill
+ExecStartPre=/usr/sbin/rfkill unblock wifi
+# Bring up the interface
+ExecStart=/sbin/ip link set wlan0 up
+# Assign static IP for hotspot (flush first to avoid duplicates)
+ExecStart=/bin/sh -c '/sbin/ip addr flush dev wlan0 2>/dev/null; /sbin/ip addr add 10.0.0.1/24 dev wlan0'
+
+[Install]
+WantedBy=multi-user.target

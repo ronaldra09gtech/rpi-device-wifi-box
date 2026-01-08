@@ -92,10 +92,10 @@ export default {
 
       // const token = localStorage.getItem('token')
       // if (token) {
-      //   // this.$router.push('/dashboard')
-      //   // this.$router.push('/dashboard')
+      //   // this.$router.push('/portal')
+      //   // this.$router.push('/portal')
       //   this.path = 'dashboard'
-      //   this.link = '/dashboard'
+      //   this.link = '/portal'
       // } else {
       //   this.path = 'sign in'
       //   this.link = '/login'
@@ -106,7 +106,7 @@ export default {
     const token = localStorage.getItem('token')
     console.log(token)
     if (token) {
-      this.$router.push('/dashboard')
+      this.$router.push('/portal')
       // this.$q.notify({
       //         type: 'positive',
       //         message: 'Already login in account please sign out first'

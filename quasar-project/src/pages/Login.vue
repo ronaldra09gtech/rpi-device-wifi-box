@@ -211,7 +211,7 @@ export default {
           timeout: 2000
         })
 
-        const toPath = this.$route.query.to || '/dashboard'
+        const toPath = this.$route.query.to || '/portal'
         this.$router.push(toPath)
       } catch (err) {
         const message = err.response?.data?.detail || 'Invalid username or password'
@@ -243,7 +243,7 @@ export default {
   created() {
     // Redirect if already authenticated
     if (this.isAuthenticated) {
-      this.$router.push('/dashboard')
+      this.$router.push('/portal')
       return
     }
 

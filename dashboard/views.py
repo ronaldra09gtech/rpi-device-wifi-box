@@ -54,6 +54,8 @@ class DeviceConfigViewSet(viewsets.ModelViewSet):
             hostapd_config = f"""# Piso WiFi Hotspot Configuration
 interface=wlan0
 driver=nl80211
+ctrl_interface=/var/run/hostapd
+ctrl_interface_group=0
 ssid={config.wifi_ssid}
 hw_mode=g
 channel={config.wifi_channel}
@@ -478,7 +480,7 @@ class ConnectedClientViewSet(viewsets.ModelViewSet):
         try:
             # Get connected stations from hostapd
             result = subprocess.run(
-                ['sudo', 'hostapd_cli', 'all_sta'],
+                ['sudo', 'hostapd_cli', '-i', 'wlan0', 'all_sta'],
                 capture_output=True,
                 text=True,
                 timeout=5
@@ -488,9 +490,20 @@ class ConnectedClientViewSet(viewsets.ModelViewSet):
             current_macs = set()
             lines = result.stdout.strip().split('\n')
             for line in lines:
-                line = line.strip()
+                line = line.strip().lower()
                 if len(line) == 17 and line.count(':') == 5:  # MAC address format
                     current_macs.add(line.upper())
+
+            # Get DHCP leases for IP mapping
+            leases = {}
+            try:
+                with open('/var/lib/misc/dnsmasq.leases', 'r') as f:
+                    for lease in f:
+                        parts = lease.split()
+                        if len(parts) >= 3:
+                            leases[parts[1].upper()] = parts[2]
+            except Exception:
+                pass
 
             # Update connected clients
             # Remove clients that are no longer connected
@@ -498,13 +511,11 @@ class ConnectedClientViewSet(viewsets.ModelViewSet):
 
             # Add new clients
             for mac in current_macs:
-                client, created = ConnectedClient.objects.get_or_create(
+                ip = leases.get(mac, '0.0.0.0')
+                client, created = ConnectedClient.objects.update_or_create(
                     mac_address=mac,
-                    defaults={'ip_address': '0.0.0.0'}
+                    defaults={'ip_address': ip, 'last_seen': timezone.now()}
                 )
-                if not created:
-                    client.last_seen = timezone.now()
-                    client.save()
 
             return Response({
                 'status': 'success',

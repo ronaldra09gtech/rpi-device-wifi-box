@@ -69,10 +69,10 @@ export default {
 
       const token = localStorage.getItem('token')
       if (token) {
-        // this.$router.push('/dashboard')
-        // this.$router.push('/dashboard')
+        // this.$router.push('/portal')
+        // this.$router.push('/portal')
         this.path = 'dashboard'
-        this.link = '/dashboard'
+        this.link = '/portal'
       } else {
         this.path = 'login'
         this.link = '/login'
@@ -111,8 +111,8 @@ export default {
     // setTimeout(() => {
     //   const token = localStorage.getItem('token')
     //   if (token) {
-    //     // this.$router.push('/dashboard')
-    //     // this.$router.push('/dashboard')
+    //     // this.$router.push('/portal')
+    //     // this.$router.push('/portal')
     //     this.path = 'dashboard'
     //   }else {
     //     this.path = 'sign in'

@@ -199,6 +199,8 @@ setup_wifi_ap() {
     cat > /etc/hostapd/hostapd.conf << EOF
 interface=wlan0
 driver=nl80211
+ctrl_interface=/var/run/hostapd
+ctrl_interface_group=0
 ssid=PisoWiFi
 hw_mode=g
 channel=7
@@ -251,6 +253,17 @@ install_services() {
 
     # Copy service files
     cp ${INSTALL_DIR}/systemd/*.service /etc/systemd/system/
+
+    # Configure nginx to wait for network (prevent boot race condition)
+    mkdir -p /etc/systemd/system/nginx.service.d
+    cat > /etc/systemd/system/nginx.service.d/wait-for-network.conf << EOF
+[Unit]
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStartPre=/bin/sleep 5
+EOF
 
     # Reload systemd
     systemctl daemon-reload

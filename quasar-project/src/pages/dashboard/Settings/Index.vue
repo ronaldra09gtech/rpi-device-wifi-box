@@ -986,22 +986,15 @@
             flat
             class="modern-table"
           >
-            <template v-slot:body-cell-name="props">
-              <q-td :props="props">
-                <div class="text-weight-bold">{{ props.row.name }}</div>
-                <div class="text-caption text-grey-6">{{ props.row.description }}</div>
-              </q-td>
-            </template>
-
             <template v-slot:body-cell-price_peso="props">
               <q-td :props="props">
-                <div class="text-weight-bold text-positive">₱{{ props.row.price_peso }}</div>
+                <div class="text-h6 text-weight-bold text-positive">₱{{ props.row.price_peso }}</div>
               </q-td>
             </template>
 
             <template v-slot:body-cell-duration="props">
               <q-td :props="props">
-                <span>{{ formatDuration(props.row.duration_minutes) }}</span>
+                <div class="text-weight-medium">{{ formatDuration(props.row.duration_minutes) }}</div>
               </q-td>
             </template>
 
@@ -1043,40 +1036,14 @@
 
         <q-card-section class="q-gutter-md">
           <q-form ref="planFormRef" @submit.prevent="savePlan">
-            <div class="q-mb-md">
-              <div class="text-caption text-grey-7 q-mb-xs">Plan Name <span class="text-negative">*</span></div>
-              <q-input
-                v-model="planForm.name"
-                outlined
-                dense
-                class="modern-input"
-                :rules="[val => !!val || 'Plan name is required', val => val.length <= 50 || 'Max 50 characters']"
-                aria-label="Plan name"
-                aria-required="true"
-                lazy-rules
-              />
-            </div>
-            <div class="q-mb-md">
-              <div class="text-caption text-grey-7 q-mb-xs">Description</div>
-              <q-input
-                v-model="planForm.description"
-                outlined
-                dense
-                type="textarea"
-                rows="2"
-                class="modern-input"
-                :rules="[val => !val || val.length <= 200 || 'Max 200 characters']"
-                aria-label="Plan description"
-                lazy-rules
-              />
-            </div>
-            <div class="row q-col-gutter-md q-mb-md">
+            <div class="row q-col-gutter-md">
               <div class="col-6">
                 <div class="text-caption text-grey-7 q-mb-xs">Price (₱) <span class="text-negative">*</span></div>
                 <q-input
                   v-model.number="planForm.price_peso"
                   type="number"
                   step="0.5"
+                  min="1"
                   outlined
                   dense
                   class="modern-input"
@@ -1084,13 +1051,18 @@
                   aria-label="Price in pesos"
                   aria-required="true"
                   lazy-rules
-                />
+                >
+                  <template v-slot:prepend>
+                    <span class="text-grey-7">₱</span>
+                  </template>
+                </q-input>
               </div>
               <div class="col-6">
                 <div class="text-caption text-grey-7 q-mb-xs">Duration (minutes) <span class="text-negative">*</span></div>
                 <q-input
                   v-model.number="planForm.duration_minutes"
                   type="number"
+                  min="1"
                   outlined
                   dense
                   class="modern-input"
@@ -1098,9 +1070,15 @@
                   aria-label="Duration in minutes"
                   aria-required="true"
                   lazy-rules
-                  hint="e.g., 60 = 1 hour, 1440 = 1 day"
-                />
+                >
+                  <template v-slot:append>
+                    <span class="text-grey-7">min</span>
+                  </template>
+                </q-input>
               </div>
+            </div>
+            <div class="text-caption text-grey-6 q-mt-sm">
+              Preview: <strong>₱{{ planForm.price_peso }}</strong> for <strong>{{ formatDuration(planForm.duration_minutes) }}</strong>
             </div>
           </q-form>
         </q-card-section>
@@ -1140,12 +1118,11 @@ export default {
       showPassword: false,
       channelOptions: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(c => ({ label: `Channel ${c}`, value: c })),
       planColumns: [
-        { name: 'name', label: 'Plan', field: 'name', align: 'left' },
         { name: 'price_peso', label: 'Price', field: 'price_peso', align: 'left' },
-        { name: 'duration', label: 'Duration', field: 'duration_minutes', align: 'center' },
+        { name: 'duration', label: 'Duration', field: 'duration_minutes', align: 'left' },
         { name: 'is_active', label: 'Active', field: 'is_active', align: 'center' },
         { name: 'is_default', label: 'Default', field: 'is_default', align: 'center' },
-        { name: 'actions', label: 'Actions', field: 'actions', align: 'center' }
+        { name: 'actions', label: '', field: 'actions', align: 'right' }
       ],
       planDialog: false,
       editingPlan: null,
@@ -1383,6 +1360,11 @@ export default {
         this.$q.notify({ type: 'warning', message: 'Please fix the validation errors', icon: 'warning' })
         return
       }
+
+      // Auto-generate name and description from price and duration
+      const durationText = this.formatDuration(this.planForm.duration_minutes)
+      this.planForm.name = `₱${this.planForm.price_peso} - ${durationText}`
+      this.planForm.description = `${durationText} internet access for ₱${this.planForm.price_peso}`
 
       this.savingPlan = true
       try {
