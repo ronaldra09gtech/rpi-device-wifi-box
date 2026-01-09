@@ -1,0 +1,56 @@
+[Unit]
+Description=Piso WiFi Django Backend Service
+Documentation=https://github.com/ronaldra09gtech/rpi-device-wifi-box
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=notify
+User=pldt-wifi
+Group=pldt-wifi
+WorkingDirectory=/home/pldt-wifi/rpi-device-wifi-box
+
+# Environment configuration
+Environment=DJANGO_SETTINGS_MODULE=core.settings
+EnvironmentFile=-/home/pldt-wifi/rpi-device-wifi-box/.env
+
+# Gunicorn with optimized settings for RPi
+ExecStart=/home/pldt-wifi/rpi-device-wifi-box/venv/bin/gunicorn core.wsgi:application \
+    --bind 127.0.0.1:8000 \
+    --workers 2 \
+    --threads 2 \
+    --worker-class gthread \
+    --worker-tmp-dir /dev/shm \
+    --timeout 30 \
+    --graceful-timeout 10 \
+    --keep-alive 5 \
+    --max-requests 1000 \
+    --max-requests-jitter 50 \
+    --access-logfile - \
+    --error-logfile - \
+    --capture-output \
+    --enable-stdio-inheritance
+
+# Restart policy
+Restart=always
+RestartSec=5
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+# Resource limits for RPi
+MemoryMax=512M
+MemoryHigh=400M
+CPUQuota=80%
+
+# Security hardening (relaxed for SQLite access)
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+# Logging
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=piso-wifi-django
+
+[Install]
+WantedBy=multi-user.target
