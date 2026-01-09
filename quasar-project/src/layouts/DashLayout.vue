@@ -14,7 +14,7 @@
         />
 
         <q-toolbar-title class="text-weight-bold">
-          <span class="text-primary">Piso</span>WiFi
+          <span class="text-primary">Peso</span>WiFi Box
         </q-toolbar-title>
 
         <q-space />
@@ -146,7 +146,7 @@
               <q-icon name="wifi" size="24px" />
             </q-avatar>
             <div v-show="!miniState">
-              <div class="text-h6 text-weight-bold text-grey-9">PisoWiFi</div>
+              <div class="text-h6 text-weight-bold text-grey-9">PesoWiFi Box</div>
               <div class="text-caption text-grey-6">Admin Dashboard</div>
             </div>
           </div>
@@ -384,6 +384,7 @@ export default {
     ]
 
     const managementItems = [
+      { icon: 'palette', label: 'Branding', to: '/portal/branding' },
       { icon: 'tune', label: 'Settings', to: '/portal/settings' }
     ]
 

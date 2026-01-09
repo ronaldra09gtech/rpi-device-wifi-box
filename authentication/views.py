@@ -270,3 +270,96 @@ class ChangePasswordView(generics.UpdateAPIView):
     queryset = User.objects.all()
     permission_classes = (IsAuthenticated,)
     serializer_class = ChangePasswordSerializer
+
+
+class ChangeAccountCredentialsView(APIView):
+    """Change the current user's username and/or password"""
+    permission_classes = (IsAuthenticated,)
+
+    def get(self, request):
+        """Get current user info"""
+        user = request.user
+        return Response({
+            'id': user.id,
+            'username': user.username,
+            'email': user.email,
+            'is_staff': user.is_staff,
+            'date_joined': user.date_joined
+        })
+
+    def put(self, request):
+        """Update username and/or password"""
+        user = request.user
+        data = request.data
+
+        current_password = data.get('current_password')
+        new_username = data.get('new_username')
+        new_password = data.get('new_password')
+        confirm_password = data.get('confirm_password')
+
+        # Validate current password is provided
+        if not current_password:
+            return Response(
+                {'error': 'Current password is required'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Verify current password
+        if not user.check_password(current_password):
+            return Response(
+                {'error': 'Current password is incorrect'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        changes_made = []
+
+        # Update username if provided
+        if new_username and new_username != user.username:
+            # Check if username is already taken
+            if User.objects.filter(username=new_username).exclude(id=user.id).exists():
+                return Response(
+                    {'error': 'Username is already taken'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            # Validate username length
+            if len(new_username) < 3:
+                return Response(
+                    {'error': 'Username must be at least 3 characters'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            if len(new_username) > 150:
+                return Response(
+                    {'error': 'Username must be 150 characters or fewer'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            user.username = new_username
+            changes_made.append('username')
+
+        # Update password if provided
+        if new_password:
+            if new_password != confirm_password:
+                return Response(
+                    {'error': 'New password and confirmation do not match'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            if len(new_password) < 6:
+                return Response(
+                    {'error': 'Password must be at least 6 characters'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            user.set_password(new_password)
+            changes_made.append('password')
+
+        if not changes_made:
+            return Response(
+                {'error': 'No changes provided'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        user.save()
+
+        return Response({
+            'success': True,
+            'message': f'Successfully updated: {", ".join(changes_made)}',
+            'username': user.username
+        })

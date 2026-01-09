@@ -4,7 +4,7 @@
     <div class="row items-center q-mb-lg">
       <div class="col">
         <div class="text-h4 text-weight-bold text-grey-9">Settings</div>
-        <div class="text-body2 text-grey-6">Configure your PisoWiFi device and manage rate plans</div>
+        <div class="text-body2 text-grey-6">Configure your PesoWiFi Box device and manage rate plans</div>
       </div>
     </div>
 
@@ -39,6 +39,7 @@
         <q-tab name="qos" label="QoS" icon="speed" />
         <q-tab name="filter" label="Content Filter" icon="filter_list" />
         <q-tab name="maintenance" label="Maintenance" icon="build" />
+        <q-tab name="account" label="Account" icon="person" />
         <q-tab name="remote" label="Remote" icon="cloud" />
         <q-tab name="plans" label="Rate Plans" icon="local_offer" />
       </q-tabs>
@@ -788,7 +789,7 @@
                   <q-card-section class="row items-center">
                     <div class="col">
                       <div class="text-weight-bold">Restart Services</div>
-                      <div class="text-caption text-grey-6">Restart all PisoWiFi services</div>
+                      <div class="text-caption text-grey-6">Restart all PesoWiFi services</div>
                     </div>
                     <q-btn color="warning" icon="refresh" label="Restart" @click="handleRestartServices" :loading="restartingServices" />
                   </q-card-section>
@@ -813,6 +814,202 @@
                     <q-btn color="dark" icon="power_settings_new" label="Shutdown" @click="handleShutdown" />
                   </q-card-section>
                 </q-card>
+              </div>
+            </div>
+          </div>
+        </q-tab-panel>
+
+        <!-- Account Tab -->
+        <q-tab-panel name="account">
+          <div class="row q-col-gutter-lg">
+            <div class="col-12 col-md-6">
+              <div class="text-subtitle1 text-weight-bold text-grey-9 q-mb-md">Change Login Credentials</div>
+              <div class="settings-form">
+                <q-form ref="accountFormRef" @submit.prevent="saveAccountCredentials">
+                  <!-- Current Account Info -->
+                  <div class="current-account-info q-mb-lg">
+                    <div class="text-caption text-grey-7 q-mb-sm">Current Account</div>
+                    <div class="info-row">
+                      <q-icon name="person" color="primary" size="20px" class="q-mr-sm" />
+                      <span class="text-body2"><strong>Username:</strong> {{ accountInfo.username || 'Loading...' }}</span>
+                    </div>
+                    <div class="info-row q-mt-xs">
+                      <q-icon name="calendar_today" color="grey-6" size="20px" class="q-mr-sm" />
+                      <span class="text-body2 text-grey-7">Member since: {{ formatAccountDate(accountInfo.date_joined) }}</span>
+                    </div>
+                  </div>
+
+                  <!-- Current Password (Required) -->
+                  <div class="setting-item">
+                    <div class="text-caption text-grey-7 q-mb-xs">Current Password <span class="text-negative">*</span></div>
+                    <q-input
+                      v-model="accountForm.current_password"
+                      :type="showCurrentPassword ? 'text' : 'password'"
+                      outlined
+                      dense
+                      class="modern-input"
+                      :rules="[val => !!val || 'Current password is required to make changes']"
+                      aria-label="Current password"
+                      aria-required="true"
+                      hint="Required to verify your identity"
+                      lazy-rules
+                    >
+                      <template v-slot:prepend>
+                        <q-icon name="lock" color="grey-6" />
+                      </template>
+                      <template v-slot:append>
+                        <q-btn
+                          flat
+                          round
+                          dense
+                          :icon="showCurrentPassword ? 'visibility_off' : 'visibility'"
+                          :color="showCurrentPassword ? 'primary' : 'grey-6'"
+                          @click="showCurrentPassword = !showCurrentPassword"
+                          tabindex="-1"
+                        />
+                      </template>
+                    </q-input>
+                  </div>
+
+                  <q-separator class="q-my-md" />
+
+                  <!-- New Username -->
+                  <div class="setting-item">
+                    <div class="text-caption text-grey-7 q-mb-xs">New Username</div>
+                    <q-input
+                      v-model="accountForm.new_username"
+                      outlined
+                      dense
+                      class="modern-input"
+                      :rules="[
+                        val => !val || val.length >= 3 || 'Username must be at least 3 characters',
+                        val => !val || val.length <= 150 || 'Username must be 150 characters or fewer',
+                        val => !val || /^[a-zA-Z0-9_@.+-]+$/.test(val) || 'Username can only contain letters, numbers, and @/./+/-/_'
+                      ]"
+                      aria-label="New username"
+                      hint="Leave empty to keep current username"
+                      lazy-rules
+                    >
+                      <template v-slot:prepend>
+                        <q-icon name="person" color="grey-6" />
+                      </template>
+                    </q-input>
+                  </div>
+
+                  <q-separator class="q-my-md" />
+
+                  <!-- New Password -->
+                  <div class="setting-item">
+                    <div class="text-caption text-grey-7 q-mb-xs">New Password</div>
+                    <q-input
+                      v-model="accountForm.new_password"
+                      :type="showNewPassword ? 'text' : 'password'"
+                      outlined
+                      dense
+                      class="modern-input"
+                      :rules="[
+                        val => !val || val.length >= 6 || 'Password must be at least 6 characters'
+                      ]"
+                      aria-label="New password"
+                      hint="Leave empty to keep current password"
+                      lazy-rules
+                    >
+                      <template v-slot:prepend>
+                        <q-icon name="lock_reset" color="grey-6" />
+                      </template>
+                      <template v-slot:append>
+                        <q-btn
+                          flat
+                          round
+                          dense
+                          :icon="showNewPassword ? 'visibility_off' : 'visibility'"
+                          :color="showNewPassword ? 'primary' : 'grey-6'"
+                          @click="showNewPassword = !showNewPassword"
+                          tabindex="-1"
+                        />
+                      </template>
+                    </q-input>
+                  </div>
+
+                  <!-- Confirm New Password -->
+                  <div class="setting-item" v-if="accountForm.new_password">
+                    <div class="text-caption text-grey-7 q-mb-xs">Confirm New Password <span class="text-negative">*</span></div>
+                    <q-input
+                      v-model="accountForm.confirm_password"
+                      :type="showConfirmPassword ? 'text' : 'password'"
+                      outlined
+                      dense
+                      class="modern-input"
+                      :rules="[
+                        val => !!val || 'Please confirm your new password',
+                        val => val === accountForm.new_password || 'Passwords do not match'
+                      ]"
+                      aria-label="Confirm new password"
+                      lazy-rules
+                    >
+                      <template v-slot:prepend>
+                        <q-icon name="lock_reset" color="grey-6" />
+                      </template>
+                      <template v-slot:append>
+                        <q-btn
+                          flat
+                          round
+                          dense
+                          :icon="showConfirmPassword ? 'visibility_off' : 'visibility'"
+                          :color="showConfirmPassword ? 'primary' : 'grey-6'"
+                          @click="showConfirmPassword = !showConfirmPassword"
+                          tabindex="-1"
+                        />
+                      </template>
+                    </q-input>
+                  </div>
+                </q-form>
+              </div>
+
+              <div class="q-mt-lg">
+                <q-btn
+                  color="primary"
+                  label="Save Changes"
+                  icon="save"
+                  @click="saveAccountCredentials"
+                  :loading="savingAccount"
+                  :disable="!accountForm.current_password || (!accountForm.new_username && !accountForm.new_password)"
+                  class="btn-modern"
+                />
+              </div>
+            </div>
+
+            <div class="col-12 col-md-6">
+              <div class="account-security-card">
+                <q-icon name="security" size="32px" color="primary" class="q-mb-md" />
+                <div class="text-subtitle2 text-weight-bold q-mb-sm">Security Tips</div>
+                <div class="security-tips">
+                  <div class="tip-item">
+                    <q-icon name="check_circle" color="positive" size="16px" class="q-mr-sm" />
+                    <span>Use a strong password with at least 6 characters</span>
+                  </div>
+                  <div class="tip-item">
+                    <q-icon name="check_circle" color="positive" size="16px" class="q-mr-sm" />
+                    <span>Include numbers and special characters</span>
+                  </div>
+                  <div class="tip-item">
+                    <q-icon name="check_circle" color="positive" size="16px" class="q-mr-sm" />
+                    <span>Don't use the same password elsewhere</span>
+                  </div>
+                  <div class="tip-item">
+                    <q-icon name="check_circle" color="positive" size="16px" class="q-mr-sm" />
+                    <span>Change your password regularly</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="account-warning-card q-mt-md">
+                <q-icon name="info" size="24px" color="info" class="q-mb-md" />
+                <div class="text-subtitle2 text-weight-bold q-mb-sm">Important Notice</div>
+                <p class="text-body2 text-grey-7 q-mb-none">
+                  After changing your password, you will need to log in again with your new credentials.
+                  Make sure to remember your new password.
+                </p>
               </div>
             </div>
           </div>
@@ -1116,6 +1313,22 @@ export default {
       applying: false,
       restartingServices: false,
       showPassword: false,
+      // Account settings
+      accountInfo: {
+        username: '',
+        email: '',
+        date_joined: null
+      },
+      accountForm: {
+        current_password: '',
+        new_username: '',
+        new_password: '',
+        confirm_password: ''
+      },
+      showCurrentPassword: false,
+      showNewPassword: false,
+      showConfirmPassword: false,
+      savingAccount: false,
       channelOptions: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(c => ({ label: `Channel ${c}`, value: c })),
       planColumns: [
         { name: 'price_peso', label: 'Price', field: 'price_peso', align: 'left' },
@@ -1621,6 +1834,109 @@ export default {
           this.$q.notify({ type: 'negative', message: 'Failed to revoke token' })
         }
       })
+    },
+
+    // Account Methods
+    async loadAccountInfo() {
+      try {
+        const token = this.$store.getters['auth/token']
+        const response = await this.$api.get('/auth/account/', {
+          headers: { Authorization: `Bearer ${token}` }
+        })
+        this.accountInfo = response.data
+      } catch (error) {
+        console.error('Failed to load account info:', error)
+      }
+    },
+
+    formatAccountDate(dateStr) {
+      if (!dateStr) return 'Unknown'
+      const date = new Date(dateStr)
+      return date.toLocaleDateString('en-US', {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric'
+      })
+    },
+
+    resetAccountForm() {
+      this.accountForm = {
+        current_password: '',
+        new_username: '',
+        new_password: '',
+        confirm_password: ''
+      }
+      this.showCurrentPassword = false
+      this.showNewPassword = false
+      this.showConfirmPassword = false
+    },
+
+    async saveAccountCredentials() {
+      // Validate form first
+      const isValid = await this.$refs.accountFormRef?.validate()
+      if (!isValid) {
+        this.$q.notify({
+          type: 'warning',
+          message: 'Please fix the validation errors',
+          icon: 'warning'
+        })
+        return
+      }
+
+      // Confirm with user
+      const changes = []
+      if (this.accountForm.new_username) changes.push('username')
+      if (this.accountForm.new_password) changes.push('password')
+
+      this.$q.dialog({
+        title: 'Confirm Changes',
+        message: `You are about to change your ${changes.join(' and ')}. ${this.accountForm.new_password ? 'You will be logged out after changing your password.' : ''} Continue?`,
+        cancel: { label: 'Cancel', flat: true },
+        ok: { label: 'Save Changes', color: 'primary', icon: 'save' },
+        persistent: true
+      }).onOk(async () => {
+        this.savingAccount = true
+        try {
+          const token = this.$store.getters['auth/token']
+          const response = await this.$api.put('/auth/account/', {
+            current_password: this.accountForm.current_password,
+            new_username: this.accountForm.new_username || undefined,
+            new_password: this.accountForm.new_password || undefined,
+            confirm_password: this.accountForm.confirm_password || undefined
+          }, {
+            headers: { Authorization: `Bearer ${token}` }
+          })
+
+          this.$q.notify({
+            type: 'positive',
+            message: response.data.message || 'Account updated successfully',
+            icon: 'check_circle',
+            timeout: 3000
+          })
+
+          // If password was changed, log out the user
+          if (this.accountForm.new_password) {
+            setTimeout(() => {
+              this.$store.dispatch('auth/logout')
+              this.$router.push('/login?reason=password_changed')
+            }, 1500)
+          } else {
+            // Just reload account info if only username changed
+            await this.loadAccountInfo()
+            this.resetAccountForm()
+          }
+        } catch (error) {
+          const errorMsg = error.response?.data?.error || error.response?.data?.message || 'Failed to update account'
+          this.$q.notify({
+            type: 'negative',
+            message: errorMsg,
+            icon: 'error',
+            timeout: 5000
+          })
+        } finally {
+          this.savingAccount = false
+        }
+      })
     }
   },
 
@@ -1629,6 +1945,7 @@ export default {
     this.fetchRatePlans()
     this.loadRemoteConfig()
     this.loadAccessTokens()
+    this.loadAccountInfo()
   },
 
   watch: {
@@ -1930,6 +2247,50 @@ export default {
 .remote-status-card {
   background: #fef3c7;
   border: 1px solid #fcd34d;
+  border-radius: 12px;
+  padding: 20px;
+}
+
+// Account Tab Styles
+.current-account-info {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 16px;
+
+  .info-row {
+    display: flex;
+    align-items: center;
+  }
+}
+
+.account-security-card {
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 12px;
+  padding: 20px;
+
+  .security-tips {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+
+    .tip-item {
+      display: flex;
+      align-items: flex-start;
+      font-size: 13px;
+      color: #374151;
+
+      span {
+        flex: 1;
+      }
+    }
+  }
+}
+
+.account-warning-card {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
   border-radius: 12px;
   padding: 20px;
 }

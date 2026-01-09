@@ -789,6 +789,75 @@ class ConfigTemplate(models.Model):
         )
 
 
+class PortalBranding(models.Model):
+    """Captive portal branding settings - singleton model"""
+    # Business Identity
+    business_name = models.CharField(max_length=100, default='PesoWiFi Box')
+    tagline = models.CharField(max_length=200, blank=True, default='Fast & Affordable Internet')
+
+    # Logo
+    logo = models.ImageField(upload_to='branding/', blank=True, null=True)
+    logo_width = models.IntegerField(default=150, help_text='Logo width in pixels')
+    favicon = models.ImageField(upload_to='branding/', blank=True, null=True)
+
+    # Colors
+    primary_color = models.CharField(max_length=7, default='#1976D2', help_text='Primary brand color (hex)')
+    secondary_color = models.CharField(max_length=7, default='#424242', help_text='Secondary color (hex)')
+    accent_color = models.CharField(max_length=7, default='#FF5722', help_text='Accent color (hex)')
+    background_color = models.CharField(max_length=7, default='#F5F5F5', help_text='Background color (hex)')
+    text_color = models.CharField(max_length=7, default='#212121', help_text='Text color (hex)')
+
+    # Background
+    background_image = models.ImageField(upload_to='branding/', blank=True, null=True)
+    background_overlay = models.BooleanField(default=True, help_text='Add dark overlay on background image')
+    background_overlay_opacity = models.DecimalField(max_digits=3, decimal_places=2, default=0.5)
+
+    # Welcome Message
+    welcome_title = models.CharField(max_length=100, default='Welcome!')
+    welcome_message = models.TextField(default='Insert coin or enter voucher code to connect to the internet.', blank=True)
+
+    # Instructions
+    show_instructions = models.BooleanField(default=True)
+    instructions_text = models.TextField(
+        default='1. Insert coin into the slot\n2. Wait for confirmation\n3. Enjoy your internet access!',
+        blank=True
+    )
+
+    # Footer
+    footer_text = models.CharField(max_length=200, blank=True, default='Powered by PesoWiFi Box | Developed by I-Charj Corporation')
+    show_footer = models.BooleanField(default=True)
+
+    # Contact Info (optional display on portal)
+    contact_phone = models.CharField(max_length=20, blank=True)
+    contact_email = models.EmailField(blank=True)
+    show_contact = models.BooleanField(default=False)
+
+    # Social Media Links
+    facebook_url = models.URLField(blank=True)
+    instagram_url = models.URLField(blank=True)
+    show_social = models.BooleanField(default=False)
+
+    # Custom CSS (advanced)
+    custom_css = models.TextField(blank=True, help_text='Custom CSS to inject into the portal')
+
+    # Timestamps
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Portal Branding'
+        verbose_name_plural = 'Portal Branding'
+
+    def __str__(self):
+        return f"Portal Branding - {self.business_name}"
+
+    @classmethod
+    def get_branding(cls):
+        """Get or create the singleton branding config"""
+        branding, _ = cls.objects.get_or_create(pk=1)
+        return branding
+
+
 class SyncLog(models.Model):
     """Log of sync operations between devices"""
     sync_id = models.UUIDField(default=uuid.uuid4, unique=True)

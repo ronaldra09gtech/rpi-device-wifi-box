@@ -31,6 +31,7 @@ const routes = [
       { path: 'analytics', component: () => import('pages/dashboard/Analytics.vue') },
       { path: 'logs', component: () => import('pages/dashboard/Logs.vue') },
       { path: 'settings', component: () => import('pages/dashboard/Settings/Index.vue') },
+      { path: 'branding', component: () => import('pages/dashboard/Branding.vue') },
     ]
   },
 

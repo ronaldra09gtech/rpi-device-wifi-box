@@ -5,7 +5,8 @@ from .views import (
     DeviceConfigViewSet, RatePlanViewSet, VoucherViewSet,
     WiFiSessionViewSet, TransactionViewSet, ConnectedClientViewSet,
     DashboardSummaryView, AnalyticsView,
-    PortalClientCheckView, PortalRatePlansView
+    PortalClientCheckView, PortalRatePlansView,
+    PortalBrandingView, PortalBrandingUploadView, PublicPortalBrandingView
 )
 from .views_portal import (
     PortalStatusView, PortalRedeemVoucherView, PortalCoinInsertView,
@@ -60,6 +61,11 @@ urlpatterns = [
     # Public portal endpoints (no auth required)
     path('portal/check/', PortalClientCheckView.as_view(), name='portal-check'),
     path('portal/rate-plans/', PortalRatePlansView.as_view(), name='portal-rate-plans'),
+    path('portal/branding/', PublicPortalBrandingView.as_view(), name='portal-branding-public'),
+
+    # Branding management (authenticated)
+    path('branding/', PortalBrandingView.as_view(), name='portal-branding'),
+    path('branding/upload/<str:image_type>/', PortalBrandingUploadView.as_view(), name='portal-branding-upload'),
 
     # Captive portal client endpoints
     path('portal/status/', PortalStatusView.as_view(), name='portal-status'),

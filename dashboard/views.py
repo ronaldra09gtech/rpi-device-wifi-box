@@ -418,6 +418,88 @@ class WiFiSessionViewSet(viewsets.ModelViewSet):
         count = expired.update(status='expired')
         return Response({'expired_count': count})
 
+    @action(detail=False, methods=['post'], url_path='grant-access')
+    def grant_access(self, request):
+        """Grant internet access to a device (admin only)"""
+        mac_address = request.data.get('mac_address')
+        ip_address = request.data.get('ip_address')
+        hostname = request.data.get('hostname', 'Unknown Device')
+        minutes = request.data.get('minutes', 60)
+        rate_plan_id = request.data.get('rate_plan_id')
+        is_free = request.data.get('is_free', True)
+        note = request.data.get('note', '')
+
+        if not mac_address:
+            return Response(
+                {'error': 'MAC address is required'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Check for existing active session
+        existing = WiFiSession.objects.filter(
+            mac_address=mac_address,
+            status='active'
+        ).first()
+
+        if existing:
+            return Response(
+                {'error': 'Device already has an active session'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Get rate plan if provided
+        rate_plan = None
+        if rate_plan_id:
+            try:
+                rate_plan = RatePlan.objects.get(id=rate_plan_id, is_active=True)
+            except RatePlan.DoesNotExist:
+                return Response(
+                    {'error': 'Invalid rate plan'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+        # Create the session
+        now = timezone.now()
+        expires_at = now + timedelta(minutes=minutes)
+
+        session = WiFiSession.objects.create(
+            mac_address=mac_address,
+            ip_address=ip_address,
+            hostname=hostname,
+            status='active',
+            rate_plan=rate_plan,
+            amount_paid=0 if is_free else (rate_plan.price_peso if rate_plan else 0),
+            time_remaining_seconds=minutes * 60,
+            started_at=now,
+            expires_at=expires_at
+        )
+
+        # Create transaction record
+        Transaction.objects.create(
+            session=session,
+            rate_plan=rate_plan,
+            payment_type='free' if is_free else 'admin',
+            amount=0 if is_free else (rate_plan.price_peso if rate_plan else 0),
+            status='completed',
+            notes=f'Admin granted access: {note}' if note else 'Admin granted access'
+        )
+
+        # Authorize in iptables (if applicable)
+        try:
+            import subprocess
+            subprocess.run(
+                ['sudo', 'iptables', '-t', 'nat', '-I', 'PREROUTING', '-m', 'mac',
+                 '--mac-source', mac_address, '-j', 'ACCEPT'],
+                capture_output=True, timeout=5
+            )
+        except Exception as e:
+            pass  # Log but don't fail
+
+        return Response({
+            'message': 'Access granted successfully',
+            'session': WiFiSessionSerializer(session).data
+        }, status=status.HTTP_201_CREATED)
+
 
 class TransactionViewSet(viewsets.ReadOnlyModelViewSet):
     """API endpoint for transactions (read-only)"""
@@ -713,3 +795,131 @@ class PortalRatePlansView(APIView):
     def get(self, request):
         rate_plans = RatePlan.objects.filter(is_active=True)
         return Response(RatePlanSerializer(rate_plans, many=True).data)
+
+
+# =============================================================================
+# Portal Branding Views
+# =============================================================================
+from .models import PortalBranding
+from .serializers import PortalBrandingSerializer, PortalBrandingUpdateSerializer
+
+
+class PortalBrandingView(APIView):
+    """API endpoint for portal branding configuration"""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        """Get current branding settings"""
+        branding = PortalBranding.get_branding()
+        serializer = PortalBrandingSerializer(branding, context={'request': request})
+        return Response(serializer.data)
+
+    def put(self, request):
+        """Update branding settings"""
+        branding = PortalBranding.get_branding()
+        serializer = PortalBrandingSerializer(branding, data=request.data, partial=True, context={'request': request})
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
+
+    def patch(self, request):
+        """Partial update branding settings"""
+        branding = PortalBranding.get_branding()
+        serializer = PortalBrandingSerializer(branding, data=request.data, partial=True, context={'request': request})
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
+
+
+class PortalBrandingUploadView(APIView):
+    """API endpoint for uploading branding images"""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, image_type):
+        """Upload a branding image (logo, favicon, or background)"""
+        branding = PortalBranding.get_branding()
+
+        if image_type not in ['logo', 'favicon', 'background']:
+            return Response(
+                {'error': 'Invalid image type. Must be logo, favicon, or background'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if 'file' not in request.FILES:
+            return Response(
+                {'error': 'No file provided'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        uploaded_file = request.FILES['file']
+
+        # Validate file type
+        allowed_types = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/svg+xml']
+        if uploaded_file.content_type not in allowed_types:
+            return Response(
+                {'error': f'Invalid file type. Allowed: {", ".join(allowed_types)}'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Validate file size (max 5MB)
+        if uploaded_file.size > 5 * 1024 * 1024:
+            return Response(
+                {'error': 'File too large. Maximum size is 5MB'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Save the file
+        if image_type == 'logo':
+            # Delete old logo if exists
+            if branding.logo:
+                branding.logo.delete(save=False)
+            branding.logo = uploaded_file
+        elif image_type == 'favicon':
+            if branding.favicon:
+                branding.favicon.delete(save=False)
+            branding.favicon = uploaded_file
+        elif image_type == 'background':
+            if branding.background_image:
+                branding.background_image.delete(save=False)
+            branding.background_image = uploaded_file
+
+        branding.save()
+
+        serializer = PortalBrandingSerializer(branding, context={'request': request})
+        return Response(serializer.data)
+
+    def delete(self, request, image_type):
+        """Delete a branding image"""
+        branding = PortalBranding.get_branding()
+
+        if image_type not in ['logo', 'favicon', 'background']:
+            return Response(
+                {'error': 'Invalid image type'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if image_type == 'logo' and branding.logo:
+            branding.logo.delete(save=False)
+            branding.logo = None
+        elif image_type == 'favicon' and branding.favicon:
+            branding.favicon.delete(save=False)
+            branding.favicon = None
+        elif image_type == 'background' and branding.background_image:
+            branding.background_image.delete(save=False)
+            branding.background_image = None
+
+        branding.save()
+
+        serializer = PortalBrandingSerializer(branding, context={'request': request})
+        return Response(serializer.data)
+
+
+class PublicPortalBrandingView(APIView):
+    """Public API endpoint for portal branding (no auth required for captive portal)"""
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request):
+        """Get branding settings for the captive portal"""
+        branding = PortalBranding.get_branding()
+        serializer = PortalBrandingSerializer(branding, context={'request': request})
+        return Response(serializer.data)

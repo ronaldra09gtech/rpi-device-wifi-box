@@ -27,6 +27,6 @@ urlpatterns = [
     path('google/', GoogleSocialAuthView.as_view()),
     path('user',UserData.as_view()),
     path('change_password/<int:pk>/', ChangePasswordView.as_view()),
-
+    path('account/', ChangeAccountCredentialsView.as_view(), name='account-credentials'),
 
 ]

@@ -156,7 +156,16 @@
                 <div v-for="(item, index) in revenueData" :key="index" class="chart-bar-group">
                   <div class="chart-bar-wrapper">
                     <div class="chart-bar" :style="{ height: getBarHeight(item.amount) + '%' }">
-                      <q-tooltip>₱{{ item.amount }}</q-tooltip>
+                      <q-tooltip class="chart-tooltip">
+                        <div class="tooltip-content">
+                          <div class="tooltip-date">{{ formatFullDate(item.date) }}</div>
+                          <div class="tooltip-amount">₱{{ item.amount.toLocaleString() }}</div>
+                          <div class="tooltip-comparison" :class="getComparisonClass(item.amount)">
+                            <q-icon :name="getComparisonIcon(item.amount)" size="12px" />
+                            {{ getComparisonText(item.amount) }}
+                          </div>
+                        </div>
+                      </q-tooltip>
                     </div>
                   </div>
                   <div class="chart-label">{{ formatDay(item.date) }}</div>
@@ -265,10 +274,14 @@
                 </q-item-section>
               </q-item>
             </q-list>
-            <div v-else class="empty-state">
-              <q-icon name="wifi_off" size="48px" color="grey-4" />
-              <div class="text-grey-6 q-mt-sm">No active sessions</div>
-            </div>
+            <EmptyState
+              v-else
+              type="sessions"
+              title="No Active Sessions"
+              description="Start a session by inserting a coin or using a voucher"
+              hint="Sessions appear here when clients connect and pay"
+              compact
+            />
           </q-card-section>
         </q-card>
       </div>
@@ -299,10 +312,14 @@
                 </q-item-section>
               </q-item>
             </q-list>
-            <div v-else class="empty-state">
-              <q-icon name="people_outline" size="48px" color="grey-4" />
-              <div class="text-grey-6 q-mt-sm">No connected clients</div>
-            </div>
+            <EmptyState
+              v-else
+              type="clients"
+              title="No Connected Clients"
+              description="Clients will appear here when they connect to the WiFi"
+              hint="Make sure your WiFi access point is running"
+              compact
+            />
           </q-card-section>
         </q-card>
       </div>
@@ -357,9 +374,14 @@
 
 <script>
 import { mapGetters, mapActions } from 'vuex'
+import EmptyState from 'src/components/EmptyState.vue'
 
 export default {
   name: 'DashboardHome',
+
+  components: {
+    EmptyState
+  },
 
   data() {
     return {
@@ -451,6 +473,38 @@ export default {
     formatDay(dateStr) {
       const date = new Date(dateStr)
       return date.toLocaleDateString('en-US', { weekday: 'short' })
+    },
+
+    formatFullDate(dateStr) {
+      const date = new Date(dateStr)
+      return date.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })
+    },
+
+    getAverageRevenue() {
+      if (!this.revenueData.length) return 0
+      const sum = this.revenueData.reduce((acc, item) => acc + item.amount, 0)
+      return sum / this.revenueData.length
+    },
+
+    getComparisonClass(amount) {
+      const avg = this.getAverageRevenue()
+      if (amount > avg * 1.1) return 'comparison-up'
+      if (amount < avg * 0.9) return 'comparison-down'
+      return 'comparison-neutral'
+    },
+
+    getComparisonIcon(amount) {
+      const avg = this.getAverageRevenue()
+      if (amount > avg * 1.1) return 'trending_up'
+      if (amount < avg * 0.9) return 'trending_down'
+      return 'remove'
+    },
+
+    getComparisonText(amount) {
+      const avg = this.getAverageRevenue()
+      const diff = ((amount - avg) / avg) * 100
+      if (Math.abs(diff) < 10) return 'Average'
+      return `${diff > 0 ? '+' : ''}${Math.round(diff)}% vs avg`
     },
 
     getTimeColor(minutes) {
@@ -659,5 +713,55 @@ export default {
   align-items: center;
   justify-content: center;
   padding: 32px 16px;
+}
+
+// Chart Tooltip Styles
+:deep(.chart-tooltip) {
+  background: #1e293b !important;
+  padding: 0 !important;
+  border-radius: 8px !important;
+}
+
+.tooltip-content {
+  padding: 12px 16px;
+  text-align: center;
+}
+
+.tooltip-date {
+  font-size: 11px;
+  color: #94a3b8;
+  margin-bottom: 4px;
+}
+
+.tooltip-amount {
+  font-size: 18px;
+  font-weight: 700;
+  color: white;
+  margin-bottom: 6px;
+}
+
+.tooltip-comparison {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 10px;
+
+  &.comparison-up {
+    background: rgba(16, 185, 129, 0.2);
+    color: #10b981;
+  }
+
+  &.comparison-down {
+    background: rgba(239, 68, 68, 0.2);
+    color: #ef4444;
+  }
+
+  &.comparison-neutral {
+    background: rgba(148, 163, 184, 0.2);
+    color: #94a3b8;
+  }
 }
 </style>

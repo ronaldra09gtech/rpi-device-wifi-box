@@ -1,14 +1,28 @@
 <template>
-  <q-page class="portal-page">
+  <q-page class="portal-page" :style="portalStyle">
+    <!-- Background overlay -->
+    <div
+      v-if="branding.background_image_url && branding.background_overlay"
+      class="portal-overlay"
+      :style="{ opacity: branding.background_overlay_opacity }"
+    ></div>
+
     <div class="portal-container">
-      <!-- Header with WiFi Icon and Branding -->
+      <!-- Header with Logo and Branding -->
       <div class="portal-header text-center q-mb-lg">
-        <q-icon name="wifi" size="64px" color="white" class="q-mb-sm" />
+        <img
+          v-if="branding.logo_url"
+          :src="branding.logo_url"
+          :style="{ width: branding.logo_width + 'px', maxHeight: '100px' }"
+          class="portal-logo q-mb-sm"
+          alt="Logo"
+        />
+        <q-icon v-else name="wifi" size="64px" color="white" class="q-mb-sm" />
         <h1 class="text-h4 text-white text-weight-bold q-mb-none">
-          {{ deviceConfig.businessName || 'Piso WiFi' }}
+          {{ branding.business_name || deviceConfig.businessName || 'Piso WiFi' }}
         </h1>
         <p class="text-white text-subtitle1 q-mb-none" style="opacity: 0.8;">
-          {{ deviceConfig.ssid || 'PisoWiFi_Vendo' }}
+          {{ branding.tagline || deviceConfig.ssid || 'Fast & Affordable Internet' }}
         </p>
       </div>
 
@@ -248,13 +262,55 @@
         </q-tab-panels>
       </q-card>
 
+      <!-- Welcome Message (when not connected) -->
+      <div v-if="!session.active && !session.paused && branding.welcome_message" class="welcome-message q-mb-md">
+        <h4 class="text-white text-center q-mb-sm">{{ branding.welcome_title }}</h4>
+        <p class="text-white text-center" style="opacity: 0.9;">{{ branding.welcome_message }}</p>
+      </div>
+
+      <!-- Instructions -->
+      <div v-if="!session.active && !session.paused && branding.show_instructions" class="instructions-box q-mb-md">
+        <pre class="text-white" style="white-space: pre-wrap; font-family: inherit; margin: 0; opacity: 0.85;">{{ branding.instructions_text }}</pre>
+      </div>
+
+      <!-- Contact Info -->
+      <div v-if="branding.show_contact && (branding.contact_phone || branding.contact_email)" class="contact-info text-center q-mb-md">
+        <div v-if="branding.contact_phone" class="text-white text-caption" style="opacity: 0.8;">
+          <q-icon name="phone" size="14px" class="q-mr-xs" />{{ branding.contact_phone }}
+        </div>
+        <div v-if="branding.contact_email" class="text-white text-caption" style="opacity: 0.8;">
+          <q-icon name="email" size="14px" class="q-mr-xs" />{{ branding.contact_email }}
+        </div>
+      </div>
+
+      <!-- Social Media Links -->
+      <div v-if="branding.show_social" class="social-links text-center q-mb-md">
+        <q-btn
+          v-if="branding.facebook_url"
+          flat
+          round
+          dense
+          color="white"
+          icon="fab fa-facebook"
+          :href="branding.facebook_url"
+          target="_blank"
+        />
+        <q-btn
+          v-if="branding.instagram_url"
+          flat
+          round
+          dense
+          color="white"
+          icon="fab fa-instagram"
+          :href="branding.instagram_url"
+          target="_blank"
+        />
+      </div>
+
       <!-- Info Footer -->
-      <div class="portal-footer text-center">
-        <p class="text-white text-caption" style="opacity: 0.7;">
-          {{ deviceConfig.ownerName || 'Piso WiFi Vendo' }}
-        </p>
-        <p class="text-white text-caption q-mb-none" style="opacity: 0.5;">
-          {{ deviceConfig.contact || '' }}
+      <div v-if="branding.show_footer" class="portal-footer text-center">
+        <p class="text-white text-caption q-mb-none" style="opacity: 0.6;">
+          {{ branding.footer_text || 'Powered by Piso WiFi' }}
         </p>
       </div>
     </div>
@@ -411,8 +467,8 @@ export default {
     }
 
     const deviceConfig = reactive({
-      businessName: 'Piso WiFi',
-      ssid: 'PisoWiFi_Vendo',
+      businessName: 'PesoWiFi Box',
+      ssid: 'PesoWiFi_Hotspot',
       ownerName: '',
       contact: ''
     })
@@ -427,6 +483,89 @@ export default {
     })
 
     const ratePlans = ref([])
+
+    // Branding settings
+    const branding = reactive({
+      business_name: 'PesoWiFi Box',
+      tagline: 'Fast & Affordable Internet',
+      logo_url: null,
+      logo_width: 150,
+      background_image_url: null,
+      background_overlay: true,
+      background_overlay_opacity: 0.5,
+      primary_color: '#1976D2',
+      secondary_color: '#424242',
+      accent_color: '#FF5722',
+      background_color: '#1976D2',
+      text_color: '#212121',
+      welcome_title: 'Welcome!',
+      welcome_message: '',
+      show_instructions: false,
+      instructions_text: '',
+      footer_text: 'Powered by PesoWiFi Box | Developed by I-Charj Corporation',
+      show_footer: true,
+      contact_phone: '',
+      contact_email: '',
+      show_contact: false,
+      facebook_url: '',
+      instagram_url: '',
+      show_social: false,
+      custom_css: ''
+    })
+
+    // Computed portal style based on branding
+    const portalStyle = computed(() => {
+      const style = {
+        backgroundColor: branding.primary_color,
+        '--primary-color': branding.primary_color,
+        '--secondary-color': branding.secondary_color,
+        '--accent-color': branding.accent_color,
+        '--text-color': branding.text_color
+      }
+      if (branding.background_image_url) {
+        style.backgroundImage = `url(${branding.background_image_url})`
+        style.backgroundSize = 'cover'
+        style.backgroundPosition = 'center'
+        style.backgroundRepeat = 'no-repeat'
+      } else {
+        // Default gradient if no background image
+        style.background = `linear-gradient(135deg, ${branding.primary_color} 0%, ${adjustColor(branding.primary_color, -30)} 100%)`
+      }
+      return style
+    })
+
+    // Helper to adjust color brightness
+    const adjustColor = (hex, percent) => {
+      const num = parseInt(hex.replace('#', ''), 16)
+      const amt = Math.round(2.55 * percent)
+      const R = (num >> 16) + amt
+      const G = (num >> 8 & 0x00FF) + amt
+      const B = (num & 0x0000FF) + amt
+      return '#' + (
+        0x1000000 +
+        (R < 255 ? R < 1 ? 0 : R : 255) * 0x10000 +
+        (G < 255 ? G < 1 ? 0 : G : 255) * 0x100 +
+        (B < 255 ? B < 1 ? 0 : B : 255)
+      ).toString(16).slice(1)
+    }
+
+    // Fetch branding settings
+    const fetchBranding = async () => {
+      try {
+        const response = await api.get('/api/dashboard/portal/branding/')
+        Object.assign(branding, response.data)
+
+        // Inject custom CSS if provided
+        if (branding.custom_css) {
+          const styleEl = document.createElement('style')
+          styleEl.id = 'portal-custom-css'
+          styleEl.textContent = branding.custom_css
+          document.head.appendChild(styleEl)
+        }
+      } catch (error) {
+        console.error('Error fetching branding:', error)
+      }
+    }
 
     // Get MAC address from local storage or generate placeholder
     const getMacAddress = () => {
@@ -740,6 +879,7 @@ export default {
     }
 
     onMounted(() => {
+      fetchBranding()
       checkStatus()
       startTimer()
       // Poll status every 30 seconds
@@ -772,6 +912,9 @@ export default {
       t,
       currentLang,
       toggleLanguage,
+      // Branding
+      branding,
+      portalStyle,
       // Insertion mode
       insertionMode,
       insertionTimer,
@@ -799,11 +942,58 @@ export default {
   display: flex;
   align-items: center;
   justify-content: center;
+  position: relative;
+}
+
+.portal-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: #000;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.portal-logo {
+  object-fit: contain;
 }
 
 .portal-container {
   width: 100%;
   max-width: 400px;
+  position: relative;
+  z-index: 1;
+}
+
+.welcome-message {
+  h4 {
+    font-size: 20px;
+    font-weight: 600;
+    margin: 0;
+  }
+  p {
+    font-size: 14px;
+    margin: 0;
+  }
+}
+
+.instructions-box {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 16px;
+  backdrop-filter: blur(4px);
+}
+
+.contact-info {
+  padding: 8px 0;
+}
+
+.social-links {
+  .q-btn {
+    margin: 0 4px;
+  }
 }
 
 .portal-header {

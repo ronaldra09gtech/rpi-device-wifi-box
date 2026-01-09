@@ -240,7 +240,7 @@ class ClientAuthResponseSerializer(serializers.Serializer):
 
 from .models import (
     RemoteManagementConfig, RemoteCommand, RemoteAccessToken,
-    DeviceGroup, LinkedDevice, ConfigTemplate, SyncLog
+    DeviceGroup, LinkedDevice, ConfigTemplate, SyncLog, PortalBranding
 )
 
 
@@ -395,3 +395,49 @@ class AggregatedStatsSerializer(serializers.Serializer):
     total_connected_clients = serializers.IntegerField()
     total_revenue_today = serializers.DecimalField(max_digits=10, decimal_places=2)
     devices = serializers.ListField(child=serializers.DictField())
+
+
+# =============================================================================
+# Portal Branding Serializers
+# =============================================================================
+
+class PortalBrandingSerializer(serializers.ModelSerializer):
+    logo_url = serializers.SerializerMethodField()
+    favicon_url = serializers.SerializerMethodField()
+    background_image_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PortalBranding
+        fields = '__all__'
+        read_only_fields = ['created_at', 'updated_at']
+
+    def get_logo_url(self, obj):
+        if obj.logo:
+            request = self.context.get('request')
+            if request:
+                return request.build_absolute_uri(obj.logo.url)
+            return obj.logo.url
+        return None
+
+    def get_favicon_url(self, obj):
+        if obj.favicon:
+            request = self.context.get('request')
+            if request:
+                return request.build_absolute_uri(obj.favicon.url)
+            return obj.favicon.url
+        return None
+
+    def get_background_image_url(self, obj):
+        if obj.background_image:
+            request = self.context.get('request')
+            if request:
+                return request.build_absolute_uri(obj.background_image.url)
+            return obj.background_image.url
+        return None
+
+
+class PortalBrandingUpdateSerializer(serializers.ModelSerializer):
+    """Serializer for updating branding (excludes file fields for separate handling)"""
+    class Meta:
+        model = PortalBranding
+        exclude = ['logo', 'favicon', 'background_image', 'created_at', 'updated_at']

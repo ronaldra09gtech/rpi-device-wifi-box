@@ -190,24 +190,28 @@
                 @click="disconnectClient(client)"
               />
               <q-btn
-                v-if="!hasActiveSession(client) && !client.is_authorized"
-                color="primary"
-                icon="check"
-                label="Authorize"
+                v-if="!hasActiveSession(client)"
+                color="positive"
+                icon="wifi"
+                label="Grant Access"
                 size="sm"
                 class="col btn-modern"
-                @click="authorizeClient(client)"
-              />
+                @click="showGrantAccessDialog(client)"
+              >
+                <q-tooltip>Allow this device to access the internet</q-tooltip>
+              </q-btn>
               <q-btn
-                v-if="client.is_authorized && !hasActiveSession(client)"
+                v-if="!hasActiveSession(client)"
                 outline
                 color="negative"
                 icon="block"
                 label="Block"
                 size="sm"
                 class="col btn-modern"
-                @click="deauthorizeClient(client)"
-              />
+                @click="blockClient(client)"
+              >
+                <q-tooltip>Block this device from accessing the network</q-tooltip>
+              </q-btn>
             </div>
           </q-card-section>
 
@@ -293,6 +297,134 @@
         </q-card-actions>
       </q-card>
     </q-dialog>
+
+    <!-- Grant Access Dialog -->
+    <q-dialog v-model="grantAccessDialog">
+      <q-card style="min-width: 420px" class="modern-card">
+        <q-card-section class="q-pb-none">
+          <div class="row items-center">
+            <q-avatar size="48px" color="positive" text-color="white" class="q-mr-md">
+              <q-icon name="wifi" />
+            </q-avatar>
+            <div>
+              <div class="text-h6 text-weight-bold">Grant Internet Access</div>
+              <div class="text-caption text-grey-6">Allow this device to use the internet</div>
+            </div>
+            <q-space />
+            <q-btn icon="close" flat round dense v-close-popup />
+          </div>
+        </q-card-section>
+
+        <q-card-section>
+          <!-- Device Info -->
+          <div class="device-info-box q-mb-md">
+            <div class="row items-center">
+              <q-avatar
+                :color="getDeviceDetails(selectedClient || {}).color"
+                text-color="white"
+                size="40px"
+                class="q-mr-md"
+              >
+                <q-icon :name="getDeviceDetails(selectedClient || {}).icon" size="20px" />
+              </q-avatar>
+              <div>
+                <div class="text-weight-bold">{{ selectedClient?.hostname || 'Unknown Device' }}</div>
+                <div class="text-caption text-grey-6">{{ selectedClient?.mac_address }}</div>
+                <div class="text-caption text-grey-5">{{ selectedClient?.ip_address }}</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Access Type Selection -->
+          <div class="text-caption text-grey-7 q-mb-sm">Access Type</div>
+          <q-option-group
+            v-model="grantAccessForm.accessType"
+            :options="accessTypeOptions"
+            color="positive"
+            inline
+            class="q-mb-md"
+          />
+
+          <!-- Duration Selection (for timed access) -->
+          <template v-if="grantAccessForm.accessType === 'timed'">
+            <div class="text-caption text-grey-7 q-mb-xs">Duration</div>
+            <q-input
+              v-model.number="grantAccessForm.minutes"
+              type="number"
+              outlined
+              dense
+              class="modern-input q-mb-sm"
+              :rules="[val => val > 0 || 'Duration must be greater than 0']"
+            >
+              <template v-slot:append>
+                <span class="text-grey-6">minutes</span>
+              </template>
+            </q-input>
+
+            <div class="quick-time-buttons">
+              <q-btn
+                v-for="mins in [30, 60, 120, 240, 480]"
+                :key="mins"
+                outline
+                size="sm"
+                :color="grantAccessForm.minutes === mins ? 'positive' : 'grey-7'"
+                :label="formatDuration(mins)"
+                @click="grantAccessForm.minutes = mins"
+              />
+            </div>
+          </template>
+
+          <!-- Rate Plan Selection (optional) -->
+          <div class="q-mt-md">
+            <div class="text-caption text-grey-7 q-mb-xs">Rate Plan (Optional)</div>
+            <q-select
+              v-model="grantAccessForm.ratePlanId"
+              :options="ratePlanOptions"
+              emit-value
+              map-options
+              clearable
+              outlined
+              dense
+              class="modern-input"
+              placeholder="Select a plan or leave empty for free access"
+            />
+          </div>
+
+          <!-- Note -->
+          <q-input
+            v-model="grantAccessForm.note"
+            label="Note (Optional)"
+            outlined
+            dense
+            class="modern-input q-mt-md"
+            placeholder="e.g., VIP customer, technician, etc."
+          />
+
+          <!-- Info Banner -->
+          <q-banner class="bg-blue-1 q-mt-md" rounded dense>
+            <template v-slot:avatar>
+              <q-icon name="info" color="primary" />
+            </template>
+            <span class="text-caption">
+              This will create a {{ grantAccessForm.accessType === 'unlimited' ? 'unlimited' : grantAccessForm.minutes + ' minute' }} session for this device.
+              {{ grantAccessForm.ratePlanId ? '' : 'No payment will be recorded.' }}
+            </span>
+          </q-banner>
+        </q-card-section>
+
+        <q-card-actions align="right" class="q-pa-md">
+          <q-btn flat label="Cancel" color="grey-7" v-close-popup />
+          <q-btn
+            color="positive"
+            label="Grant Access"
+            icon="wifi"
+            @click="grantAccess"
+            :loading="grantingAccess"
+            class="btn-modern"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
   </q-page>
 </template>
 
@@ -309,14 +441,33 @@ export default {
       refreshInterval: null,
       syncLoading: false,
       actionLoading: false,
+      grantingAccess: false,
       addTimeDialog: false,
+      grantAccessDialog: false,
       selectedClient: null,
-      addTimeMinutes: 30
+      addTimeMinutes: 30,
+      grantAccessForm: {
+        accessType: 'timed',
+        minutes: 60,
+        ratePlanId: null,
+        note: ''
+      },
+      accessTypeOptions: [
+        { label: 'Timed Access', value: 'timed' },
+        { label: 'Unlimited (24h)', value: 'unlimited' }
+      ]
     }
   },
 
   computed: {
-    ...mapGetters('dashboard', ['clients', 'activeSessions', 'loading']),
+    ...mapGetters('dashboard', ['clients', 'activeSessions', 'loading', 'ratePlans']),
+
+    ratePlanOptions() {
+      return (this.ratePlans || []).map(plan => ({
+        label: `${plan.name} - ₱${plan.price_peso}`,
+        value: plan.id
+      }))
+    },
 
     sortedClients() {
       return [...(this.clients || [])].sort((a, b) => {
@@ -346,6 +497,7 @@ export default {
     ...mapActions('dashboard', [
       'fetchClients',
       'fetchActiveSessions',
+      'fetchRatePlans',
       'syncClients',
       'authorizeClient',
       'deauthorizeClient',
@@ -504,6 +656,112 @@ export default {
       })
     },
 
+    showGrantAccessDialog(client) {
+      this.selectedClient = client
+      this.grantAccessForm = {
+        accessType: 'timed',
+        minutes: 60,
+        ratePlanId: null,
+        note: ''
+      }
+      this.grantAccessDialog = true
+    },
+
+    formatDuration(mins) {
+      if (mins < 60) return `${mins}m`
+      if (mins === 60) return '1h'
+      if (mins < 1440) return `${mins / 60}h`
+      return `${mins / 1440}d`
+    },
+
+    async grantAccess() {
+      if (!this.selectedClient) return
+
+      const minutes = this.grantAccessForm.accessType === 'unlimited' ? 1440 : this.grantAccessForm.minutes
+
+      if (minutes <= 0) {
+        this.$q.notify({
+          type: 'warning',
+          message: 'Invalid duration',
+          caption: 'Please enter a duration greater than 0',
+          icon: 'warning'
+        })
+        return
+      }
+
+      this.grantingAccess = true
+      try {
+        const token = this.$store.getters['auth/token']
+        const payload = {
+          mac_address: this.selectedClient.mac_address,
+          ip_address: this.selectedClient.ip_address,
+          hostname: this.selectedClient.hostname,
+          minutes: minutes,
+          is_free: !this.grantAccessForm.ratePlanId,
+          note: this.grantAccessForm.note
+        }
+
+        if (this.grantAccessForm.ratePlanId) {
+          payload.rate_plan_id = this.grantAccessForm.ratePlanId
+        }
+
+        await this.$api.post('/api/dashboard/sessions/grant-access/', payload, {
+          headers: { Authorization: `Bearer ${token}` }
+        })
+
+        this.$q.notify({
+          type: 'positive',
+          message: 'Access Granted!',
+          caption: `${this.selectedClient.hostname || this.selectedClient.mac_address} now has ${this.formatDuration(minutes)} of internet access`,
+          icon: 'wifi',
+          timeout: 3000
+        })
+
+        this.grantAccessDialog = false
+        this.refreshData()
+      } catch (error) {
+        const errorMsg = error.response?.data?.detail || error.response?.data?.error || 'Failed to grant access'
+        this.$q.notify({
+          type: 'negative',
+          message: 'Failed to Grant Access',
+          caption: errorMsg,
+          icon: 'error'
+        })
+      } finally {
+        this.grantingAccess = false
+      }
+    },
+
+    async blockClient(client) {
+      this.$q.dialog({
+        title: 'Block Device',
+        message: `Block ${client.hostname || client.mac_address} from accessing the network? This device will not be able to connect.`,
+        cancel: { label: 'Cancel', flat: true },
+        ok: { label: 'Block Device', color: 'negative', icon: 'block' },
+        persistent: true
+      }).onOk(async () => {
+        try {
+          const token = this.$store.getters['auth/token']
+          await this.$api.post(`/api/dashboard/clients/${client.id}/block/`, {}, {
+            headers: { Authorization: `Bearer ${token}` }
+          })
+          this.$q.notify({
+            type: 'positive',
+            message: 'Device Blocked',
+            caption: 'This device can no longer access the network',
+            icon: 'block'
+          })
+          this.refreshData()
+        } catch (error) {
+          this.$q.notify({
+            type: 'negative',
+            message: 'Failed to block device',
+            caption: error.response?.data?.detail || 'Please try again'
+          })
+        }
+      })
+    },
+
     startAutoRefresh() {
       if (this.refreshInterval) clearInterval(this.refreshInterval)
       if (this.autoRefreshEnabled) {
@@ -522,6 +780,7 @@ export default {
 
   mounted() {
     this.refreshData()
+    this.fetchRatePlans()
     this.startAutoRefresh()
   },
 
@@ -687,5 +946,12 @@ export default {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.device-info-box {
+  background: #f8fafc;
+  border-radius: 12px;
+  padding: 16px;
+  border: 1px solid #e2e8f0;
 }
 </style>

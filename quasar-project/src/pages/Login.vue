@@ -9,13 +9,31 @@
           </q-avatar>
           <div class="logo-pulse"></div>
         </div>
-        <h1 id="login-title" class="text-h4 text-weight-bold text-white q-mb-xs">PisoWiFi Admin</h1>
-        <p class="text-body1 text-white-7 q-mb-none">Sign in to manage your device</p>
+        <h1 id="login-title" class="text-h4 text-weight-bold text-white q-mb-xs">PesoWiFi Box</h1>
+        <p class="text-body1 text-white-7 q-mb-none">Admin Dashboard</p>
       </div>
 
       <!-- Login Card -->
       <q-card class="login-card">
         <q-card-section class="q-pa-lg">
+          <!-- Error Banner -->
+          <transition name="shake">
+            <q-banner
+              v-if="loginError"
+              class="error-banner q-mb-md"
+              rounded
+              dense
+            >
+              <template v-slot:avatar>
+                <q-icon name="error" color="negative" size="24px" />
+              </template>
+              <div class="text-weight-medium text-negative">{{ loginError }}</div>
+              <template v-slot:action>
+                <q-btn flat dense round icon="close" size="sm" @click="loginError = ''" />
+              </template>
+            </q-banner>
+          </transition>
+
           <q-form
             id="login-form"
             @submit.prevent="onSubmit"
@@ -136,10 +154,10 @@
       <!-- Footer -->
       <div class="text-center q-mt-lg">
         <p class="text-caption text-white-5 q-mb-none">
-          PisoWiFi Admin Dashboard v1.0.0
+          PesoWiFi Box Admin v1.0.0
         </p>
         <p class="text-caption text-white-4 q-mt-xs q-mb-none">
-          © 2026 All rights reserved
+          Developed by I-Charj Corporation
         </p>
       </div>
     </div>
@@ -162,6 +180,7 @@ export default {
       remember: false,
       showPassword: false,
       loading: false,
+      loginError: '',
       usernameError: false,
       usernameErrorMsg: '',
       passwordError: false,
@@ -184,6 +203,7 @@ export default {
       }
 
       this.loading = true
+      this.loginError = ''
       this.usernameError = false
       this.passwordError = false
 
@@ -216,24 +236,30 @@ export default {
       } catch (err) {
         const message = err.response?.data?.detail || 'Invalid username or password'
 
-        // Show specific field errors if possible
+        // Set the visible error banner
+        this.loginError = message
+
+        // Also show specific field errors if possible
         if (message.toLowerCase().includes('username')) {
           this.usernameError = true
-          this.usernameErrorMsg = message
+          this.usernameErrorMsg = 'Please check your username'
         } else if (message.toLowerCase().includes('password')) {
           this.passwordError = true
-          this.passwordErrorMsg = message
-        } else {
-          // General error
-          this.$q.notify({
-            type: 'negative',
-            message: 'Login failed',
-            caption: message,
-            icon: 'error',
-            position: 'top',
-            timeout: 5000
-          })
+          this.passwordErrorMsg = 'Please check your password'
         }
+
+        // Also show toast notification for visibility
+        this.$q.notify({
+          type: 'negative',
+          message: 'Login Failed',
+          caption: message,
+          icon: 'error',
+          position: 'top',
+          timeout: 5000,
+          actions: [
+            { label: 'Dismiss', color: 'white', handler: () => {} }
+          ]
+        })
       } finally {
         this.loading = false
       }
@@ -245,6 +271,19 @@ export default {
     if (this.isAuthenticated) {
       this.$router.push('/portal')
       return
+    }
+
+    // Check for session expired message
+    if (this.$route.query.session === 'expired') {
+      this.loginError = 'Your session has expired. Please sign in again.'
+      this.$q.notify({
+        type: 'warning',
+        message: 'Session Expired',
+        caption: 'Please sign in again to continue.',
+        icon: 'schedule',
+        position: 'top',
+        timeout: 5000
+      })
     }
 
     // Load saved credentials
@@ -333,6 +372,31 @@ export default {
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
   background: white;
   backdrop-filter: blur(10px);
+}
+
+.error-banner {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  animation: shake 0.5s ease-in-out;
+}
+
+.shake-enter-active {
+  animation: shake 0.5s ease-in-out;
+}
+
+.shake-leave-active {
+  animation: fadeOut 0.3s ease-out;
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  10%, 30%, 50%, 70%, 90% { transform: translateX(-5px); }
+  20%, 40%, 60%, 80% { transform: translateX(5px); }
+}
+
+@keyframes fadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
 }
 
 .form-field {
