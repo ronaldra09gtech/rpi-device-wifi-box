@@ -421,17 +421,61 @@ class WiFiSessionViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['post'], url_path='grant-access')
     def grant_access(self, request):
         """Grant internet access to a device (admin only)"""
-        mac_address = request.data.get('mac_address')
-        ip_address = request.data.get('ip_address')
-        hostname = request.data.get('hostname', 'Unknown Device')
+        import re
+        import logging
+        from django.db import transaction
+
+        logger = logging.getLogger(__name__)
+
+        # Check admin permission
+        if not request.user.is_staff:
+            return Response(
+                {'error': 'Admin permission required'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        mac_address = request.data.get('mac_address', '').strip().upper()
+        ip_address = request.data.get('ip_address', '').strip()
+        hostname = request.data.get('hostname', 'Unknown Device').strip()[:100]  # Limit hostname length
         minutes = request.data.get('minutes', 60)
         rate_plan_id = request.data.get('rate_plan_id')
         is_free = request.data.get('is_free', True)
-        note = request.data.get('note', '')
+        note = request.data.get('note', '').strip()[:500]  # Limit note length
 
+        # Validate MAC address
         if not mac_address:
             return Response(
                 {'error': 'MAC address is required'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Validate MAC address format (XX:XX:XX:XX:XX:XX or XX-XX-XX-XX-XX-XX)
+        mac_pattern = re.compile(r'^([0-9A-F]{2}[:-]){5}([0-9A-F]{2})$', re.IGNORECASE)
+        if not mac_pattern.match(mac_address):
+            return Response(
+                {'error': 'Invalid MAC address format'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Normalize MAC address to use colons
+        mac_address = mac_address.replace('-', ':').upper()
+
+        # Validate minutes
+        try:
+            minutes = int(minutes)
+            if minutes < 1:
+                return Response(
+                    {'error': 'Duration must be at least 1 minute'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            if minutes > 10080:  # Max 7 days
+                return Response(
+                    {'error': 'Duration cannot exceed 7 days (10080 minutes)'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+        except (TypeError, ValueError):
+            return Response(
+                {'error': 'Invalid duration value'},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
@@ -458,47 +502,59 @@ class WiFiSessionViewSet(viewsets.ModelViewSet):
                     status=status.HTTP_400_BAD_REQUEST
                 )
 
-        # Create the session
-        now = timezone.now()
-        expires_at = now + timedelta(minutes=minutes)
-
-        session = WiFiSession.objects.create(
-            mac_address=mac_address,
-            ip_address=ip_address,
-            hostname=hostname,
-            status='active',
-            rate_plan=rate_plan,
-            amount_paid=0 if is_free else (rate_plan.price_peso if rate_plan else 0),
-            time_remaining_seconds=minutes * 60,
-            started_at=now,
-            expires_at=expires_at
-        )
-
-        # Create transaction record
-        Transaction.objects.create(
-            session=session,
-            rate_plan=rate_plan,
-            payment_type='free' if is_free else 'admin',
-            amount=0 if is_free else (rate_plan.price_peso if rate_plan else 0),
-            status='completed',
-            notes=f'Admin granted access: {note}' if note else 'Admin granted access'
-        )
-
-        # Authorize in iptables (if applicable)
         try:
-            import subprocess
-            subprocess.run(
-                ['sudo', 'iptables', '-t', 'nat', '-I', 'PREROUTING', '-m', 'mac',
-                 '--mac-source', mac_address, '-j', 'ACCEPT'],
-                capture_output=True, timeout=5
-            )
-        except Exception as e:
-            pass  # Log but don't fail
+            with transaction.atomic():
+                # Create the session
+                now = timezone.now()
+                expires_at = now + timedelta(minutes=minutes)
 
-        return Response({
-            'message': 'Access granted successfully',
-            'session': WiFiSessionSerializer(session).data
-        }, status=status.HTTP_201_CREATED)
+                session = WiFiSession.objects.create(
+                    mac_address=mac_address,
+                    ip_address=ip_address,
+                    hostname=hostname,
+                    status='active',
+                    rate_plan=rate_plan,
+                    amount_paid=0 if is_free else (rate_plan.price_peso if rate_plan else 0),
+                    time_remaining_seconds=minutes * 60,
+                    started_at=now,
+                    expires_at=expires_at
+                )
+
+                # Create transaction record
+                Transaction.objects.create(
+                    session=session,
+                    rate_plan=rate_plan,
+                    transaction_type='admin',
+                    amount=0 if is_free else (rate_plan.price_peso if rate_plan else 0),
+                    mac_address=mac_address,
+                    description=f'Admin granted {minutes}min access: {note}' if note else f'Admin granted {minutes}min access'
+                )
+
+            # Authorize in iptables (outside transaction - non-critical)
+            try:
+                subprocess.run(
+                    ['sudo', 'iptables', '-t', 'nat', '-I', 'PREROUTING', '-m', 'mac',
+                     '--mac-source', mac_address, '-j', 'ACCEPT'],
+                    capture_output=True, timeout=5, check=False
+                )
+            except subprocess.TimeoutExpired:
+                logger.warning(f'iptables command timed out for MAC {mac_address}')
+            except Exception as e:
+                logger.warning(f'Failed to add iptables rule for MAC {mac_address}: {str(e)}')
+
+            logger.info(f'Admin {request.user.username} granted {minutes}min access to {mac_address}')
+
+            return Response({
+                'message': 'Access granted successfully',
+                'session': WiFiSessionSerializer(session).data
+            }, status=status.HTTP_201_CREATED)
+
+        except Exception as e:
+            logger.error(f'Failed to grant access to {mac_address}: {str(e)}')
+            return Response(
+                {'error': 'Failed to grant access. Please try again.'},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
 
 
 class TransactionViewSet(viewsets.ReadOnlyModelViewSet):

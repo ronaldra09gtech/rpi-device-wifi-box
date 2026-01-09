@@ -1,4 +1,5 @@
 import os
+import re
 
 import jwt
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
@@ -276,6 +277,9 @@ class ChangeAccountCredentialsView(APIView):
     """Change the current user's username and/or password"""
     permission_classes = (IsAuthenticated,)
 
+    # Valid username pattern (same as Django's default)
+    USERNAME_PATTERN = re.compile(r'^[\w.@+-]+$')
+
     def get(self, request):
         """Get current user info"""
         user = request.user
@@ -289,11 +293,15 @@ class ChangeAccountCredentialsView(APIView):
 
     def put(self, request):
         """Update username and/or password"""
+        import logging
+        from django.db import transaction
+
+        logger = logging.getLogger(__name__)
         user = request.user
         data = request.data
 
-        current_password = data.get('current_password')
-        new_username = data.get('new_username')
+        current_password = data.get('current_password', '').strip()
+        new_username = data.get('new_username', '').strip() if data.get('new_username') else None
         new_password = data.get('new_password')
         confirm_password = data.get('confirm_password')
 
@@ -306,57 +314,80 @@ class ChangeAccountCredentialsView(APIView):
 
         # Verify current password
         if not user.check_password(current_password):
+            logger.warning(f'Failed password verification for user {user.username} (ID: {user.id})')
             return Response(
                 {'error': 'Current password is incorrect'},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
         changes_made = []
+        old_username = user.username
 
-        # Update username if provided
-        if new_username and new_username != user.username:
-            # Check if username is already taken
-            if User.objects.filter(username=new_username).exclude(id=user.id).exists():
-                return Response(
-                    {'error': 'Username is already taken'},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-            # Validate username length
-            if len(new_username) < 3:
-                return Response(
-                    {'error': 'Username must be at least 3 characters'},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-            if len(new_username) > 150:
-                return Response(
-                    {'error': 'Username must be 150 characters or fewer'},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-            user.username = new_username
-            changes_made.append('username')
+        try:
+            with transaction.atomic():
+                # Update username if provided
+                if new_username and new_username != user.username:
+                    # Validate username characters
+                    if not self.USERNAME_PATTERN.match(new_username):
+                        return Response(
+                            {'error': 'Username can only contain letters, numbers, and @/./+/-/_'},
+                            status=status.HTTP_400_BAD_REQUEST
+                        )
+                    # Check if username is already taken
+                    if User.objects.filter(username=new_username).exclude(id=user.id).exists():
+                        return Response(
+                            {'error': 'Username is already taken'},
+                            status=status.HTTP_400_BAD_REQUEST
+                        )
+                    # Validate username length
+                    if len(new_username) < 3:
+                        return Response(
+                            {'error': 'Username must be at least 3 characters'},
+                            status=status.HTTP_400_BAD_REQUEST
+                        )
+                    if len(new_username) > 150:
+                        return Response(
+                            {'error': 'Username must be 150 characters or fewer'},
+                            status=status.HTTP_400_BAD_REQUEST
+                        )
+                    user.username = new_username
+                    changes_made.append('username')
 
-        # Update password if provided
-        if new_password:
-            if new_password != confirm_password:
-                return Response(
-                    {'error': 'New password and confirmation do not match'},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-            if len(new_password) < 6:
-                return Response(
-                    {'error': 'Password must be at least 6 characters'},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-            user.set_password(new_password)
-            changes_made.append('password')
+                # Update password if provided
+                if new_password:
+                    if new_password != confirm_password:
+                        return Response(
+                            {'error': 'New password and confirmation do not match'},
+                            status=status.HTTP_400_BAD_REQUEST
+                        )
+                    if len(new_password) < 6:
+                        return Response(
+                            {'error': 'Password must be at least 6 characters'},
+                            status=status.HTTP_400_BAD_REQUEST
+                        )
+                    user.set_password(new_password)
+                    changes_made.append('password')
 
-        if not changes_made:
+                if not changes_made:
+                    return Response(
+                        {'error': 'No changes provided'},
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
+
+                user.save()
+
+            # Log successful changes
+            if 'username' in changes_made:
+                logger.info(f'Username changed from {old_username} to {user.username} (ID: {user.id})')
+            if 'password' in changes_made:
+                logger.info(f'Password changed for user {user.username} (ID: {user.id})')
+
+        except Exception as e:
+            logger.error(f'Failed to update account for user {user.username}: {str(e)}')
             return Response(
-                {'error': 'No changes provided'},
-                status=status.HTTP_400_BAD_REQUEST
+                {'error': 'Failed to update account. Please try again.'},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
             )
-
-        user.save()
 
         return Response({
             'success': True,

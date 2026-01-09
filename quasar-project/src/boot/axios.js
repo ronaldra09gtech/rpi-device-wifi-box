@@ -23,18 +23,27 @@ api.defaults.xsrfCookieName = 'csrftoken'
 api.defaults.xsrfHeaderName = 'X-CSRFToken'
 api.defaults.withCredentials = true
 
-// Flag to prevent multiple refresh attempts
+// Token refresh state management
 let isRefreshing = false
 let failedQueue = []
+const MAX_QUEUE_SIZE = 50  // Prevent memory issues from too many queued requests
+const REFRESH_TIMEOUT = 10000  // 10 second timeout for refresh
 
 const processQueue = (error, token = null) => {
-  failedQueue.forEach(prom => {
+  const queue = [...failedQueue]  // Copy to avoid issues during iteration
+  failedQueue = []  // Clear immediately to prevent memory leaks
+
+  queue.forEach(prom => {
     if (error) {
       prom.reject(error)
     } else {
       prom.resolve(token)
     }
   })
+}
+
+const resetRefreshState = () => {
+  isRefreshing = false
   failedQueue = []
 }
 
@@ -54,6 +63,11 @@ api.interceptors.response.use(
       }
 
       if (isRefreshing) {
+        // Prevent queue from growing too large (memory protection)
+        if (failedQueue.length >= MAX_QUEUE_SIZE) {
+          return Promise.reject(new Error('Too many pending requests'))
+        }
+
         // If already refreshing, queue this request
         return new Promise((resolve, reject) => {
           failedQueue.push({ resolve, reject })
@@ -71,17 +85,32 @@ api.interceptors.response.use(
       const refreshToken = Cookies.get('refresh_token')
 
       if (!refreshToken) {
-        isRefreshing = false
-        // Redirect to login
+        resetRefreshState()
         window.location.href = '/login?session=expired'
         return Promise.reject(error)
       }
 
       try {
-        const decodedRefresh = window.atob(refreshToken)
+        // Decode refresh token with error handling
+        let decodedRefresh
+        try {
+          decodedRefresh = window.atob(refreshToken)
+        } catch (decodeError) {
+          console.error('Failed to decode refresh token:', decodeError)
+          throw new Error('Invalid refresh token format')
+        }
+
+        // Add timeout to refresh request
+        const controller = new AbortController()
+        const timeoutId = setTimeout(() => controller.abort(), REFRESH_TIMEOUT)
+
         const response = await axios.post(`${BackendURL}/auth/token-refresh/`, {
           refresh: decodedRefresh
+        }, {
+          signal: controller.signal
         })
+
+        clearTimeout(timeoutId)
 
         if (response.data.access) {
           const newToken = response.data.access
@@ -92,15 +121,22 @@ api.interceptors.response.use(
           isRefreshing = false
 
           return api(originalRequest)
+        } else {
+          throw new Error('No access token in refresh response')
         }
       } catch (refreshError) {
         processQueue(refreshError, null)
-        isRefreshing = false
+        resetRefreshState()
 
         // Clear auth and redirect to login
         Cookies.remove('refresh_token')
         api.defaults.headers.common['Authorization'] = ''
-        window.location.href = '/login?session=expired'
+
+        // Don't redirect if it was an abort (timeout)
+        if (refreshError.name !== 'AbortError') {
+          window.location.href = '/login?session=expired'
+        }
+
         return Promise.reject(refreshError)
       }
     }
