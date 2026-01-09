@@ -42,3 +42,4 @@ Thumbs.db
 
 # Compiled files
 *.pyc
+serviceAccount.json
