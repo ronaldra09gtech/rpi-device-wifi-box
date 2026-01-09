@@ -375,7 +375,9 @@ export default {
 
     const mainMenuItems = [
       { icon: 'dashboard', label: 'Dashboard', to: '/portal/home' },
+      { icon: 'devices', label: 'Connected Devices', to: '/portal/devices' },
       { icon: 'wifi_tethering', label: 'Sessions', to: '/portal/sessions' },
+      { icon: 'receipt_long', label: 'Transactions', to: '/portal/transactions' },
       { icon: 'confirmation_number', label: 'Vouchers', to: '/portal/vouchers' },
       { icon: 'insights', label: 'Analytics', to: '/portal/analytics' },
       { icon: 'history', label: 'Logs', to: '/portal/logs' }

@@ -24,7 +24,9 @@ const routes = [
     children: [
       { path: '', redirect: '/portal/home' },
       { path: 'home', component: () => import('pages/dashboard/Index.vue') },
+      { path: 'devices', component: () => import('pages/dashboard/ConnectedDevices.vue') },
       { path: 'sessions', component: () => import('pages/dashboard/Sessions.vue') },
+      { path: 'transactions', component: () => import('pages/dashboard/Transactions.vue') },
       { path: 'vouchers', component: () => import('pages/dashboard/Vouchers.vue') },
       { path: 'analytics', component: () => import('pages/dashboard/Analytics.vue') },
       { path: 'logs', component: () => import('pages/dashboard/Logs.vue') },
