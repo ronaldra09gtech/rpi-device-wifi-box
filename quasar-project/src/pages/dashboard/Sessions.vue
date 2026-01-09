@@ -136,13 +136,26 @@
         <template v-slot:body-cell-mac_address="props">
           <q-td :props="props">
             <div class="row items-center no-wrap">
-              <q-avatar size="32px" color="primary" text-color="white" class="q-mr-sm">
-                <q-icon name="devices" size="16px" />
+              <q-avatar
+                size="32px"
+                :color="getDeviceDetails(props.row).color"
+                text-color="white"
+                class="q-mr-sm"
+              >
+                <q-icon :name="getDeviceDetails(props.row).icon" size="16px" />
               </q-avatar>
               <div>
                 <div class="text-weight-medium">{{ props.row.hostname || props.row.device_name || 'Unknown Device' }}</div>
                 <div class="text-caption text-grey-6">{{ props.row.mac_address }}</div>
                 <div class="text-caption text-grey-5">{{ props.row.ip_address || 'N/A' }}</div>
+                <q-badge
+                  v-if="getDeviceDetails(props.row).brandLabel"
+                  :color="getDeviceDetails(props.row).color"
+                  text-color="white"
+                  class="q-mt-xs brand-badge"
+                >
+                  {{ getDeviceDetails(props.row).brandLabel }}
+                </q-badge>
               </div>
             </div>
           </q-td>
@@ -329,6 +342,7 @@
 
 <script>
 import { mapGetters, mapActions } from 'vuex'
+import { getDeviceInfo, getBrandLabel } from 'src/utils/deviceDetection'
 
 export default {
   name: 'SessionsPage',
@@ -388,6 +402,15 @@ export default {
 
   methods: {
     ...mapActions('dashboard', ['fetchSessions', 'terminateSession', 'addTimeToSession']),
+
+    getDeviceDetails(session) {
+      const info = getDeviceInfo(session.hostname || session.device_name, session.mac_address)
+      return {
+        icon: info.icon,
+        color: info.color,
+        brandLabel: getBrandLabel(info.brand)
+      }
+    },
 
     getStatusColor(status) {
       const colors = {
@@ -611,6 +634,13 @@ export default {
 .status-chip {
   font-weight: 600;
   font-size: 11px;
+  text-transform: uppercase;
+}
+
+.brand-badge {
+  font-size: 9px;
+  font-weight: 600;
+  padding: 2px 6px;
   text-transform: uppercase;
 }
 

@@ -78,16 +78,34 @@
         <q-card class="device-card modern-card" :class="{ 'device-card-active': hasActiveSession(client) }">
           <q-card-section>
             <div class="row items-center no-wrap q-mb-md">
-              <q-avatar
-                :color="hasActiveSession(client) ? 'positive' : 'grey-4'"
-                :text-color="hasActiveSession(client) ? 'white' : 'grey-7'"
-                size="48px"
-              >
-                <q-icon :name="getDeviceIcon(client)" size="24px" />
-              </q-avatar>
+              <div class="device-avatar-wrapper">
+                <q-avatar
+                  :color="getDeviceDetails(client).color"
+                  text-color="white"
+                  size="48px"
+                >
+                  <q-icon :name="getDeviceDetails(client).icon" size="24px" />
+                </q-avatar>
+                <q-badge
+                  v-if="hasActiveSession(client)"
+                  floating
+                  color="positive"
+                  class="active-badge"
+                >
+                  <q-icon name="check" size="10px" />
+                </q-badge>
+              </div>
               <div class="q-ml-md col">
                 <div class="text-weight-bold text-grey-9">{{ client.hostname || 'Unknown Device' }}</div>
                 <div class="text-caption text-grey-6">{{ client.mac_address }}</div>
+                <q-badge
+                  v-if="getDeviceDetails(client).brandLabel"
+                  :color="getDeviceDetails(client).color"
+                  text-color="white"
+                  class="q-mt-xs brand-badge"
+                >
+                  {{ getDeviceDetails(client).brandLabel }}
+                </q-badge>
               </div>
               <q-chip
                 :color="hasActiveSession(client) ? 'positive' : 'grey-5'"
@@ -280,6 +298,7 @@
 
 <script>
 import { mapGetters, mapActions } from 'vuex'
+import { getDeviceInfo, getBrandLabel } from 'src/utils/deviceDetection'
 
 export default {
   name: 'ConnectedDevicesPage',
@@ -367,13 +386,15 @@ export default {
       )
     },
 
-    getDeviceIcon(client) {
-      const hostname = (client.hostname || '').toLowerCase()
-      if (hostname.includes('iphone') || hostname.includes('ipad')) return 'phone_iphone'
-      if (hostname.includes('android') || hostname.includes('samsung') || hostname.includes('xiaomi')) return 'phone_android'
-      if (hostname.includes('laptop') || hostname.includes('macbook')) return 'laptop'
-      if (hostname.includes('desktop') || hostname.includes('pc')) return 'computer'
-      return 'devices'
+    getDeviceDetails(client) {
+      const info = getDeviceInfo(client.hostname, client.mac_address)
+      return {
+        icon: info.icon,
+        color: info.color,
+        brandLabel: getBrandLabel(info.brand),
+        type: info.type,
+        brand: info.brand
+      }
     },
 
     getSignalIcon(signal) {
@@ -556,6 +577,26 @@ export default {
 .bg-positive-soft { background: rgba(16, 185, 129, 0.12); }
 .bg-warning-soft { background: rgba(245, 158, 11, 0.12); }
 .bg-info-soft { background: rgba(59, 130, 246, 0.12); }
+
+.device-avatar-wrapper {
+  position: relative;
+
+  .active-badge {
+    position: absolute;
+    bottom: -2px;
+    right: -2px;
+    min-width: 16px;
+    min-height: 16px;
+    padding: 2px;
+  }
+}
+
+.brand-badge {
+  font-size: 9px;
+  font-weight: 600;
+  padding: 2px 6px;
+  text-transform: uppercase;
+}
 
 .device-card {
   position: relative;

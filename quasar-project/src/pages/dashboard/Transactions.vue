@@ -168,13 +168,26 @@
           <q-td :props="props">
             <div v-if="props.row.session_mac">
               <div class="row items-center no-wrap">
-                <q-avatar size="32px" color="grey-3" class="q-mr-sm">
-                  <q-icon name="devices" size="16px" color="grey-7" />
+                <q-avatar
+                  size="32px"
+                  :color="getDeviceDetails(props.row).color"
+                  text-color="white"
+                  class="q-mr-sm"
+                >
+                  <q-icon :name="getDeviceDetails(props.row).icon" size="16px" />
                 </q-avatar>
                 <div>
                   <div class="text-weight-medium">{{ props.row.session_hostname || 'Unknown Device' }}</div>
                   <div class="text-caption text-grey-6">{{ props.row.session_mac }}</div>
                   <div class="text-caption text-grey-5">{{ props.row.session_ip || 'N/A' }}</div>
+                  <q-badge
+                    v-if="getDeviceDetails(props.row).brandLabel"
+                    :color="getDeviceDetails(props.row).color"
+                    text-color="white"
+                    class="q-mt-xs brand-badge"
+                  >
+                    {{ getDeviceDetails(props.row).brandLabel }}
+                  </q-badge>
                 </div>
               </div>
             </div>
@@ -248,6 +261,7 @@
 
 <script>
 import { mapGetters, mapActions } from 'vuex'
+import { getDeviceInfo, getBrandLabel } from 'src/utils/deviceDetection'
 
 export default {
   name: 'TransactionsPage',
@@ -311,6 +325,15 @@ export default {
 
   methods: {
     ...mapActions('dashboard', ['fetchTransactions']),
+
+    getDeviceDetails(transaction) {
+      const info = getDeviceInfo(transaction.session_hostname, transaction.session_mac)
+      return {
+        icon: info.icon,
+        color: info.color,
+        brandLabel: getBrandLabel(info.brand)
+      }
+    },
 
     getTypeColor(type) {
       const colors = {
@@ -527,6 +550,13 @@ export default {
 .type-chip {
   font-weight: 600;
   font-size: 11px;
+  text-transform: uppercase;
+}
+
+.brand-badge {
+  font-size: 9px;
+  font-weight: 600;
+  padding: 2px 6px;
   text-transform: uppercase;
 }
 
