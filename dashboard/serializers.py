@@ -61,7 +61,10 @@ class WiFiSessionSerializer(serializers.ModelSerializer):
     rate_plan_name = serializers.CharField(source='rate_plan.name', read_only=True)
     username = serializers.CharField(source='user.username', read_only=True)
     time_remaining_display = serializers.SerializerMethodField()
+    time_remaining_minutes = serializers.SerializerMethodField()
+    duration_minutes = serializers.SerializerMethodField()
     data_remaining_display = serializers.SerializerMethodField()
+    device_name = serializers.CharField(source='hostname', read_only=True)
 
     class Meta:
         model = WiFiSession
@@ -76,6 +79,14 @@ class WiFiSessionSerializer(serializers.ModelSerializer):
         if hours > 0:
             return f"{hours}:{minutes:02d}:{seconds:02d}"
         return f"{minutes}:{seconds:02d}"
+
+    def get_time_remaining_minutes(self, obj):
+        return max(0, obj.time_remaining_seconds // 60)
+
+    def get_duration_minutes(self, obj):
+        if obj.rate_plan and obj.rate_plan.duration_minutes:
+            return obj.rate_plan.duration_minutes
+        return 60  # default
 
     def get_data_remaining_display(self, obj):
         if obj.data_remaining_bytes <= 0:
@@ -105,11 +116,25 @@ class WiFiSessionActivateSerializer(serializers.Serializer):
 
 class TransactionSerializer(serializers.ModelSerializer):
     session_mac = serializers.CharField(source='session.mac_address', read_only=True)
+    session_ip = serializers.CharField(source='session.ip_address', read_only=True)
+    session_hostname = serializers.CharField(source='session.hostname', read_only=True)
+    rate_plan_name = serializers.CharField(source='rate_plan.name', read_only=True)
+    rate_plan_duration = serializers.SerializerMethodField()
 
     class Meta:
         model = Transaction
         fields = '__all__'
         read_only_fields = ['transaction_id', 'created_at']
+
+    def get_rate_plan_duration(self, obj):
+        if obj.rate_plan:
+            if obj.rate_plan.plan_type == 'time':
+                return f"{obj.rate_plan.duration_minutes} min"
+            elif obj.rate_plan.plan_type == 'data':
+                return f"{obj.rate_plan.data_limit_mb} MB"
+            elif obj.rate_plan.plan_type == 'unlimited':
+                return f"{obj.rate_plan.duration_minutes} min (Unlimited)"
+        return None
 
 
 class UsageStatsSerializer(serializers.ModelSerializer):

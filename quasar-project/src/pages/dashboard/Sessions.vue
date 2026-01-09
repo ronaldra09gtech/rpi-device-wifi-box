@@ -140,8 +140,9 @@
                 <q-icon name="devices" size="16px" />
               </q-avatar>
               <div>
-                <div class="text-weight-medium">{{ props.row.mac_address }}</div>
-                <div class="text-caption text-grey-6">{{ props.row.ip_address || 'N/A' }}</div>
+                <div class="text-weight-medium">{{ props.row.hostname || props.row.device_name || 'Unknown Device' }}</div>
+                <div class="text-caption text-grey-6">{{ props.row.mac_address }}</div>
+                <div class="text-caption text-grey-5">{{ props.row.ip_address || 'N/A' }}</div>
               </div>
             </div>
           </q-td>
@@ -351,7 +352,7 @@ export default {
         { label: 'Disconnected', value: 'disconnected' }
       ],
       columns: [
-        { name: 'mac_address', label: 'Device', field: 'mac_address', align: 'left', sortable: true },
+        { name: 'mac_address', label: 'Device Info', field: 'mac_address', align: 'left', sortable: true },
         { name: 'status', label: 'Status', field: 'status', align: 'center' },
         { name: 'rate_plan_name', label: 'Plan', field: 'rate_plan_name', align: 'left' },
         { name: 'time_remaining', label: 'Time Left', field: 'time_remaining_display', align: 'left' },

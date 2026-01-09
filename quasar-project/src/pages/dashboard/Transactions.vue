@@ -168,11 +168,13 @@
           <q-td :props="props">
             <div v-if="props.row.session_mac">
               <div class="row items-center no-wrap">
-                <q-avatar size="24px" color="grey-3" class="q-mr-sm">
-                  <q-icon name="devices" size="14px" color="grey-7" />
+                <q-avatar size="32px" color="grey-3" class="q-mr-sm">
+                  <q-icon name="devices" size="16px" color="grey-7" />
                 </q-avatar>
                 <div>
-                  <div class="text-caption text-weight-medium">{{ props.row.session_mac }}</div>
+                  <div class="text-weight-medium">{{ props.row.session_hostname || 'Unknown Device' }}</div>
+                  <div class="text-caption text-grey-6">{{ props.row.session_mac }}</div>
+                  <div class="text-caption text-grey-5">{{ props.row.session_ip || 'N/A' }}</div>
                 </div>
               </div>
             </div>
@@ -272,7 +274,7 @@ export default {
         { name: 'type', label: 'Type', field: 'type', align: 'left' },
         { name: 'amount', label: 'Amount', field: 'amount', align: 'left', sortable: true },
         { name: 'rate_plan', label: 'Rate Plan', field: 'rate_plan_name', align: 'left' },
-        { name: 'session', label: 'Device', field: 'session_mac', align: 'left' },
+        { name: 'session', label: 'Device Info', field: 'session_mac', align: 'left' },
         { name: 'created_at', label: 'Date', field: 'created_at', align: 'left', sortable: true },
         { name: 'status', label: 'Sync', field: 'synced_to_server', align: 'center' }
       ],
@@ -415,13 +417,15 @@ export default {
 
     async exportTransactions() {
       // Simple CSV export
-      const headers = ['Date', 'Type', 'Amount', 'Rate Plan', 'Device MAC', 'Synced']
+      const headers = ['Date', 'Type', 'Amount', 'Rate Plan', 'Device Name', 'MAC Address', 'IP Address', 'Synced']
       const rows = this.transactions.map(t => [
         this.formatDate(t.created_at) + ' ' + this.formatTime(t.created_at),
         this.formatType(t.type),
         t.amount,
         t.rate_plan_name || '',
+        t.session_hostname || 'Unknown',
         t.session_mac || '',
+        t.session_ip || '',
         t.synced_to_server ? 'Yes' : 'No'
       ])
 
