@@ -448,7 +448,8 @@ export default {
           localStorage.setItem('device_mac', data.mac_address)
         }
 
-        if (data.authorized && data.session) {
+        // Check for session using has_session or session object (handles both active and paused)
+        if ((data.has_session || data.authorized) && data.session) {
           session.active = data.session.status === 'active'
           session.paused = data.session.is_paused || data.session.status === 'paused'
           session.remainingTime = data.session.time_remaining_seconds || 0
@@ -629,6 +630,12 @@ export default {
         try {
           const response = await api.get('/api/dashboard/portal/coin-status/')
           const currentAmount = response.data.amount || 0
+
+          // Store MAC address if returned (for use when connecting)
+          if (response.data.mac_address && !macAddress.value) {
+            macAddress.value = response.data.mac_address
+            localStorage.setItem('device_mac', response.data.mac_address)
+          }
 
           if (currentAmount > lastAmount) {
             // New coin detected!

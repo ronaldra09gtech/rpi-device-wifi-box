@@ -3,6 +3,7 @@ Captive Portal Views
 
 These views handle the captive portal functionality for unauthenticated clients.
 """
+import logging
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
@@ -19,6 +20,7 @@ from .models import WiFiSession, RatePlan, Voucher, Transaction, ConnectedClient
 from .serializers import RatePlanSerializer, WiFiSessionSerializer
 from .services.captive_portal import get_portal_service
 
+logger = logging.getLogger(__name__)
 
 # Cache key prefix for pending coin amounts
 PENDING_COIN_PREFIX = 'pending_coin_'
@@ -65,7 +67,8 @@ class PortalStatusView(APIView):
         client_status['device_config'] = device_config
 
         # Get active or paused session details
-        if client_status['authorized']:
+        has_session = client_status.get('has_session', client_status.get('authorized', False))
+        if has_session:
             session = WiFiSession.objects.filter(
                 mac_address=mac_address,
                 status__in=['active', 'paused']
@@ -85,7 +88,8 @@ class PortalStatusView(APIView):
                     'total_paused_seconds': session.total_paused_seconds
                 }
 
-        if not client_status['authorized']:
+        # Show rate plans if no session (not authorized and not paused)
+        if not has_session:
             client_status['rate_plans'] = RatePlanSerializer(
                 RatePlan.objects.filter(is_active=True).order_by('price_peso'), many=True
             ).data
@@ -211,6 +215,7 @@ class PortalCoinStatusView(APIView):
         # Get client MAC from request
         client_ip = self.get_client_ip(request)
         mac_address = request.query_params.get('mac', '')
+
 
         # If no MAC provided, try to get it from connected clients
         if not mac_address and client_ip:

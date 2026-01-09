@@ -19,6 +19,7 @@ class CaptivePortalService:
 
     # iptables chain name for piso wifi rules
     CHAIN_NAME = 'PISO_WIFI'
+    DNS_CHAIN_NAME = 'PISO_WIFI_DNS'
     PORTAL_PORT = 80
 
     def __init__(self):
@@ -56,22 +57,91 @@ class CaptivePortalService:
                 check=True
             )
 
+            # Set up DNS redirect chain for captive portal detection
+            self._setup_dns_chain()
+
             logger.info("iptables captive portal chain set up successfully")
             return True
         except Exception as e:
             logger.error(f"Failed to set up iptables: {e}")
             return False
 
+    def _setup_dns_chain(self):
+        """Set up DNS redirect chain for unauthorized clients"""
+        portal_ip = self.config.portal_ip
+        try:
+            # Create DNS chain if it doesn't exist
+            subprocess.run(
+                ['sudo', 'iptables', '-t', 'nat', '-N', self.DNS_CHAIN_NAME],
+                capture_output=True
+            )
+
+            # Flush existing rules
+            subprocess.run(
+                ['sudo', 'iptables', '-t', 'nat', '-F', self.DNS_CHAIN_NAME],
+                check=True
+            )
+
+            # Add DNS redirect rules at the end (authorized MACs will be inserted before)
+            subprocess.run([
+                'sudo', 'iptables', '-t', 'nat', '-A', self.DNS_CHAIN_NAME,
+                '-p', 'udp', '--dport', '53',
+                '-j', 'DNAT', '--to-destination', f'{portal_ip}:53'
+            ], check=True)
+            subprocess.run([
+                'sudo', 'iptables', '-t', 'nat', '-A', self.DNS_CHAIN_NAME,
+                '-p', 'tcp', '--dport', '53',
+                '-j', 'DNAT', '--to-destination', f'{portal_ip}:53'
+            ], check=True)
+
+            # Add chain to PREROUTING if not already there
+            result = subprocess.run(
+                ['sudo', 'iptables', '-t', 'nat', '-C', 'PREROUTING', '-i', 'wlan0', '-j', self.DNS_CHAIN_NAME],
+                capture_output=True
+            )
+            if result.returncode != 0:
+                subprocess.run(
+                    ['sudo', 'iptables', '-t', 'nat', '-I', 'PREROUTING', '-i', 'wlan0', '-j', self.DNS_CHAIN_NAME],
+                    check=True
+                )
+
+            logger.info("DNS redirect chain set up successfully")
+        except Exception as e:
+            logger.error(f"Failed to set up DNS chain: {e}")
+
     def authorize_client(self, mac_address: str) -> bool:
         """Allow a client through the captive portal"""
         mac_address = mac_address.upper()
         try:
-            # Insert rule at the beginning (before the DROP rule)
-            subprocess.run([
-                'sudo', 'iptables', '-I', self.CHAIN_NAME, '1',
+            # Check if rule already exists to avoid duplicates
+            result = subprocess.run([
+                'sudo', 'iptables', '-C', self.CHAIN_NAME,
                 '-m', 'mac', '--mac-source', mac_address,
                 '-j', 'ACCEPT'
-            ], check=True)
+            ], capture_output=True)
+
+            if result.returncode != 0:
+                # Rule doesn't exist, add it at the beginning (before the DROP rule)
+                subprocess.run([
+                    'sudo', 'iptables', '-I', self.CHAIN_NAME, '1',
+                    '-m', 'mac', '--mac-source', mac_address,
+                    '-j', 'ACCEPT'
+                ], check=True)
+
+            # Add DNS bypass rule (so authorized clients get real DNS)
+            # First check if rule already exists
+            result = subprocess.run([
+                'sudo', 'iptables', '-t', 'nat', '-C', self.DNS_CHAIN_NAME,
+                '-m', 'mac', '--mac-source', mac_address,
+                '-j', 'RETURN'
+            ], capture_output=True)
+            if result.returncode != 0:
+                # Rule doesn't exist, add it at the beginning
+                subprocess.run([
+                    'sudo', 'iptables', '-t', 'nat', '-I', self.DNS_CHAIN_NAME, '1',
+                    '-m', 'mac', '--mac-source', mac_address,
+                    '-j', 'RETURN'
+                ], check=True)
 
             # Update connected client status
             ConnectedClient.objects.filter(mac_address=mac_address).update(is_authorized=True)
@@ -86,12 +156,25 @@ class CaptivePortalService:
         """Block a client from internet access"""
         mac_address = mac_address.upper()
         try:
-            # Remove the ACCEPT rule for this MAC
-            subprocess.run([
-                'sudo', 'iptables', '-D', self.CHAIN_NAME,
-                '-m', 'mac', '--mac-source', mac_address,
-                '-j', 'ACCEPT'
-            ], capture_output=True)  # Don't check, rule might not exist
+            # Remove ALL ACCEPT rules for this MAC (in case of duplicates)
+            while True:
+                result = subprocess.run([
+                    'sudo', 'iptables', '-D', self.CHAIN_NAME,
+                    '-m', 'mac', '--mac-source', mac_address,
+                    '-j', 'ACCEPT'
+                ], capture_output=True)
+                if result.returncode != 0:
+                    break  # No more rules to remove
+
+            # Remove ALL DNS bypass rules for this MAC
+            while True:
+                result = subprocess.run([
+                    'sudo', 'iptables', '-t', 'nat', '-D', self.DNS_CHAIN_NAME,
+                    '-m', 'mac', '--mac-source', mac_address,
+                    '-j', 'RETURN'
+                ], capture_output=True)
+                if result.returncode != 0:
+                    break  # No more rules to remove
 
             # Update connected client status
             ConnectedClient.objects.filter(mac_address=mac_address).update(is_authorized=False)
@@ -186,23 +269,30 @@ class CaptivePortalService:
         """Get the authorization status of a client"""
         mac_address = mac_address.upper()
 
-        # Check for active session
+        # Check for active or paused session
         session = WiFiSession.objects.filter(
             mac_address=mac_address,
-            status='active'
+            status__in=['active', 'paused']
         ).first()
 
-        if session and session.is_valid():
+        if session:
+            is_paused = session.status == 'paused'
+            time_remaining = session.get_time_remaining() if hasattr(session, 'get_time_remaining') else session.time_remaining_seconds
+
             return {
-                'authorized': True,
+                'authorized': not is_paused,  # Not authorized if paused (no internet)
+                'paused': is_paused,
+                'has_session': True,
                 'session_id': str(session.session_id),
-                'time_remaining': session.time_remaining_seconds,
+                'time_remaining': time_remaining,
                 'data_remaining': session.data_remaining_bytes,
                 'expires_at': session.expires_at.isoformat() if session.expires_at else None
             }
 
         return {
             'authorized': False,
+            'paused': False,
+            'has_session': False,
             'session_id': None,
             'time_remaining': 0,
             'data_remaining': 0,
